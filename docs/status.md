@@ -1,0 +1,35 @@
+# Status Homelab + Demo — Stand 28.11.2026 abends
+
+Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
+`docs/lenovo-e470-rhel-bringup.md` und `docs/oss-redhat-mapping.md`.
+
+## Erreicht (DONE)
+
+- [x] N150: Proxmox-Stack grün (Staging `.27`, Runner `.28`, Backup So 02:00)
+- [x] Dell E5470 (`.29`): Proxmox 9.3.1, gehärtet, Lid-Ignore, Firewall
+- [x] FritzBox: Reservierungen `.26`–`.31` (Doppel-`.29` behoben)
+- [x] PXE-Pipeline auf Laptop (dnsmasq + Fileserver + Firewall-Regeln)
+- [x] Lenovo (`.31`): RHEL 9.9, registriert, Insights aktiv, Portal grün
+- [x] Lenovo: VG `rhel` mit ~38 GB frei, Lid-Ignore (Headless ok)
+- [x] MicroShift 4.22.20 `Ready`, Pull-Secret, Firewall, `nonroot-v2`-SCC
+- [x] Demo-App auf k3s UND MicroShift deployed, `/api/info` tariffYear 2026
+- [x] Runtime-Label korrigiert (EAP 8.0), Image-Update beide Cluster verifiziert
+- [x] Repo-Backport: EAP-Pfade, eigene SA, SCC-RoleBinding (committet)
+- [x] Doku gepusht, Secret-Checks bestanden, Developer-Sub (gratis) geklärt
+- [x] Demo per SSH-Tunnel im Browser vergleichbar (8080 staging / 8081 prod)
+
+## Offen (TODO)
+
+- [ ] Flux-Bootstrap auf Staging (Token liegt? -> fragen) + erste Kustomization
+- [ ] WAR-Bake ins Image (Scanner bleibt aus, Hand-Deploy pro Pod nötig)
+- [ ] Ingress (Traefik, Staging) + Route (MicroShift) statt Tunnel
+- [ ] Secrets-Management klaeren (Sealed/External, sobald nötig)
+- [ ] Dell als 2. k3s-Node (nach Interview)
+- [ ] OCI/ARM-Status klaeren (Stretch-Goal)
+- [ ] `environment`-Label pro Umgebung differenzieren (Kustomize-Overlay)
+
+## Naechste Schritte (So 29.11. Prep-Tag / Mo 30.11. 08:00 Interview)
+
+1. Flux-Bootstrap + Sync-Verifikation
+2. Demo-Dry-Run (beide APIs, Validate-Beispiele, Tunnel-Start auswendig)
+3. Prüfer-Runde: PXE-Kette, Stage2-Ordner, RHEL9-Entscheidung, SCC, Tunnel-vs-Ingress
