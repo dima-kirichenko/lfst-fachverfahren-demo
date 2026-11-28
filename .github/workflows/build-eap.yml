@@ -16,11 +16,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Configure private homelab registry (HTTP, LAN only)
+        run: |
+          sudo mkdir -p /etc/containers/registries.conf.d
+          printf '%s\n' \
+            '[[registry]]' \
+            'prefix = "192.168.178.29:5000"' \
+            'location = "192.168.178.29:5000"' \
+            'insecure = true' \
+            | sudo tee /etc/containers/registries.conf.d/99-lfst.conf > /dev/null
+
       - name: Login to Red Hat Registry (service account, masked)
         run: |
           echo "${{ secrets.REGISTRY_PASSWORD }}" | podman login --username "${{ secrets.REGISTRY_USERNAME }}" --password-stdin registry.redhat.io
 
-      - name: Build hardened JBoss EAP 8 image (no push, local verify)
+      - name: Login to private homelab registry (masked)
+        run: |
+          echo "${{ secrets.LFST_REGISTRY_PASSWORD }}" | podman login --username "${{ secrets.LFST_REGISTRY_USERNAME }}" --password-stdin "${{ secrets.LFST_REGISTRY_URL }}"
+
+      - name: Build hardened JBoss EAP 8 image
         working-directory: app
         run: |
           podman build -t localhost/lfst-steuer-pruefdienst-eap8:ci -f Containerfile.eap8 .
@@ -31,6 +45,17 @@ jobs:
           podman run --rm localhost/lfst-steuer-pruefdienst-eap8:ci \
             test ! -d /opt/eap/welcome-content && echo "HARDENING OK: no welcome content"
 
-      - name: Logout from Red Hat Registry
+      - name: Tag and push immutable image to private registry
+        run: |
+          IMAGE="${{ secrets.LFST_REGISTRY_URL }}/lfst/steuer-pruefdienst"
+          SHA="${{ github.sha }}"
+          podman tag localhost/lfst-steuer-pruefdienst-eap8:ci "$IMAGE:sha-${SHA}"
+          podman tag localhost/lfst-steuer-pruefdienst-eap8:ci "$IMAGE:ci"
+          podman push --all-tags "$IMAGE"
+          echo "Pushed $IMAGE:sha-${SHA} and $IMAGE:ci"
+
+      - name: Logout from registries
         if: always()
-        run: podman logout registry.redhat.io || true
+        run: |
+          podman logout registry.redhat.io || true
+          podman logout "${{ secrets.LFST_REGISTRY_URL }}" || true
