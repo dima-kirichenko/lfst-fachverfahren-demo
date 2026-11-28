@@ -29,7 +29,7 @@ public class TaxValidationResource {
 
         JsonObject payload = Json.createObjectBuilder()
                 .add("service", "steuer-pruefdienst")
-                .add("runtime", "WildFly / Jakarta EE 10 (JBoss EAP compatible)")
+                .add("runtime", "Red Hat JBoss EAP 8.0 (Jakarta EE 10)")
                 .add("version", appVersion)
                 .add("tariffYear", tariffYear)
                 .add("environment", environment)
