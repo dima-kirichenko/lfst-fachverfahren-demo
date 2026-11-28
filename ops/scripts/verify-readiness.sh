@@ -5,7 +5,7 @@ APP_BASE_URL="${1:-http://127.0.0.1:8080}"
 MGMT_BASE_URL="${2:-http://127.0.0.1:9990}"
 EXPECTED_TARIFF_YEAR="${3:-}"
 
-echo "[1/3] Checking WildFly MicroProfile Readiness endpoint (${MGMT_BASE_URL}/health/ready)..."
+echo "[1/3] Checking MicroProfile Readiness endpoint (${MGMT_BASE_URL}/health/ready)..."
 READY_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${MGMT_BASE_URL}/health/ready")
 if [[ "${READY_STATUS}" != "200" ]]; then
   echo "ERROR: Readiness probe failed with HTTP ${READY_STATUS}"

@@ -33,7 +33,7 @@ RUN chmod -R g=u /opt/eap/standalone && rm -rf /opt/eap/standalone/configuration
 # JBoss-CLI-Haertung einspielen (Undertow-Header, Welcome-Content, DoS-Limits,
 # Deployment-Scanner aus). Das Skript ist Undertow-generisch und gilt fuer
 # WildFly wie JBoss EAP gleichermassen.
-COPY --chown=10001:0 wildfly/harden-standalone.cli /opt/eap/bin/harden-standalone.cli
+COPY --chown=10001:0 hardening/harden-standalone.cli /opt/eap/bin/harden-standalone.cli
 RUN /opt/eap/bin/jboss-cli.sh --file=/opt/eap/bin/harden-standalone.cli && \
     rm -f /opt/eap/bin/harden-standalone.cli
 

@@ -3,7 +3,7 @@ services:
     build:
       context: ./app
       dockerfile: Containerfile
-    image: localhost/lfst-steuer-pruefdienst:1.0.0
+    image: localhost/lfst-steuer-pruefdienst:oss
     container_name: lfst-steuer-pruefdienst
     restart: unless-stopped
     user: "10001:0"

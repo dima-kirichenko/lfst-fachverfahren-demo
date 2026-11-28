@@ -12,7 +12,7 @@ FROM quay.io/wildfly/wildfly:31.0.1.Final-jdk21
 USER root
 
 # Copy and execute JBoss CLI hardening script at build time
-COPY wildfly/harden-standalone.cli /opt/jboss/wildfly/bin/harden-standalone.cli
+COPY hardening/harden-standalone.cli /opt/jboss/wildfly/bin/harden-standalone.cli
 RUN /opt/jboss/wildfly/bin/jboss-cli.sh --file=/opt/jboss/wildfly/bin/harden-standalone.cli && \
     rm -rf /opt/jboss/wildfly/standalone/configuration/standalone_xml_history \
            /opt/jboss/wildfly/welcome-content \

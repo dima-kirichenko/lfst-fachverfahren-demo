@@ -126,11 +126,11 @@ podman build -t localhost/lfst-steuer-pruefdienst-eap8:1.0.0 -f Containerfile.ea
 cd app
 mvn clean package -DskipTests
 
-# 2. Gehärtetes WildFly-Container-Image mit Podman erstellen
-podman build -t localhost/lfst-steuer-pruefdienst:1.0.0 -f Containerfile .
+# 2. Gehärtetes WildFly-Container-Image (OSS-Variante) mit Podman erstellen
+podman build -t localhost/lfst-steuer-pruefdienst:oss -f Containerfile .
 
 # 3. Container im Rootless-Modus mit schreibgeschütztem Root-Dateisystem starten
-podman run --rm -d --name steuer-pruefdienst -p 8080:8080 -p 9990:9990 --read-only --tmpfs /opt/jboss/wildfly/standalone/tmp:rw,noexec,nosuid,size=64m --tmpfs /opt/jboss/wildfly/standalone/log:rw,noexec,nosuid,size=64m --tmpfs /opt/jboss/wildfly/standalone/data:rw,noexec,nosuid,size=64m localhost/lfst-steuer-pruefdienst:1.0.0
+podman run --rm -d --name steuer-pruefdienst -p 8080:8080 -p 9990:9990 --read-only --tmpfs /opt/jboss/wildfly/standalone/tmp:rw,noexec,nosuid,size=64m --tmpfs /opt/jboss/wildfly/standalone/log:rw,noexec,nosuid,size=64m --tmpfs /opt/jboss/wildfly/standalone/data:rw,noexec,nosuid,size=64m localhost/lfst-steuer-pruefdienst:oss
 
 # 4. Betriebsbereitschaft und Fachverfahren-Endpunkt prüfen
 http get http://127.0.0.1:8080/api/info
