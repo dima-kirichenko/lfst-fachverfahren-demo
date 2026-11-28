@@ -16,7 +16,8 @@ Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 - [x] Runtime-Label korrigiert (EAP 8.0), Image-Update beide Cluster verifiziert
 - [x] Repo-Backport: EAP-Pfade, eigene SA, SCC-RoleBinding (committet)
 - [x] Doku gepusht, Secret-Checks bestanden, Developer-Sub (gratis) geklärt
-- [x] Demo per SSH-Tunnel im Browser vergleichbar (8080 staging / 8081 prod)
+- [x] Dell-VM 246 (`microshift-dell`, `.37`): RHEL 9.9, MicroShift 4.22 Ready, App deployed+verifiziert
+- [x] Demo per SSH-Tunnel im Browser vergleichbar (8080 staging / 8081 prod / 8082 dell)
 
 ## Offen (TODO)
 
@@ -24,7 +25,7 @@ Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 - [ ] WAR-Bake ins Image (Scanner bleibt aus, Hand-Deploy pro Pod nötig)
 - [ ] Ingress (Traefik, Staging) + Route (MicroShift) statt Tunnel
 - [ ] Secrets-Management klaeren (Sealed/External, sobald nötig)
-- [ ] Dell als 2. k3s-Node (nach Interview)
+- [ ] Dell als 2. k3s-Node (nach Interview) — STATTDESSEN GETAN: MicroShift-VM 246 als Prod-Parität (geplant war k3s-Node, MicroShift gibt echte Vergleichbarkeit)
 - [ ] OCI/ARM-Status klaeren (Stretch-Goal)
 - [ ] `environment`-Label pro Umgebung differenzieren (Kustomize-Overlay)
 
