@@ -1,4 +1,5 @@
-# Sicherheitskonzept: Härtung von Linux, Containerplattform und WildFly / JBoss EAP
+# Sicherheitskonzept: Härtung von Linux, Containerplattform und JBoss EAP 8
+(OSS-Referenzvariante: WildFly 31 lokal per Compose, gleiche Härtung)
 
 **Geltungsbereich:** Fachverfahren `steuer-pruefdienst`  
 **Orientierungsrahmen:** BSI IT-Grundschutz (SYS.1.3 Server unter Linux und Unix, SYS.1.6 Containerisierung, APP.3.2 Webserver / Applikationsserver)  
@@ -12,7 +13,7 @@ Die Sicherheitsarchitektur des Fachverfahrens verlässt sich nicht auf eine einz
 
 1. **Ebene 1: Linux-Basissystem (Host-Härtung)**
 2. **Ebene 2: Container-Laufzeitumgebung & Kubernetes / OpenShift-Richtlinien**
-3. **Ebene 3: Applikationsserver (WildFly / JBoss EAP)**
+3. **Ebene 3: Applikationsserver (JBoss EAP 8)**
 4. **Ebene 4: Fachanwendung & CI/CD-Lieferkette**
 
 ---
@@ -32,24 +33,24 @@ Die Konfiguration des darunterliegenden Linux-Servers im Rechenzentrum erfolgt a
   - Deaktivierung von IP-Forwarding auf Nicht-Routing-Schnittstellen, Schutz vor SYN-Floods (`net.ipv4.tcp_syncookies = 1`), Unterbindung von ICMP-Redirects und Aktivierung von Address Space Layout Randomization (`kernel.randomize_va_space = 2`).
 - **Nachvollziehbarkeit und Patch-Management:**
   - Aktivierung von `auditd` zur Protokollierung sicherheitsrelevanter Systemaufrufe.
-  - Automatisierte Sicherheitsaktualisierungen bzw. geplanter Patch-Rollout über Staging (Proxmox) auf Produktion (OCI).
+  - Automatisierte Sicherheitsaktualisierungen bzw. geplanter Patch-Rollout über Staging (Proxmox) auf Produktion (Lenovo/MicroShift).
 
 ---
 
-## 3. Ebene 2: Container-Sicherheit auf Basis von Kubernetes und OpenShift (`k8s/` & `app/Containerfile`)
+## 3. Ebene 2: Container-Sicherheit auf Basis von Kubernetes und OpenShift (`k8s/` & `app/Containerfile.eap8`)
 
-Die Containerisierung des Fachverfahrens ist so aufgebaut, dass sie sowohl auf Standard-Kubernetes (k3s) mit dem Pod-Sicherheitsstandard `restricted` als auch unverändert unter **Red Hat OpenShift (Security Context Constraints `restricted-v2`)** lauffähig ist:
+Die Containerisierung des Fachverfahrens läuft auf Standard-Kubernetes (k3s, Staging) und unverändert unter **Red Hat MicroShift (Security Context Constraints `nonroot-v2`, dedizierte ServiceAccount)**:
 
 - **Striktes Non-Root-Prinzip:**
-  - Im `app/Containerfile` wird ein dedizierter Systembenutzer mit der UID `10001` und der primären Gruppe `GID 0` (Root-Gruppe ohne Root-Rechte, Standardvorgabe für OpenShift Arbitrary UIDs) angelegt.
+  - Im `app/Containerfile` wird ein dedizierter Systembenutzer mit der UID `10001` und der primären Gruppe `GID 0` (Root-Gruppe ohne Root-Rechte, OpenShift-konform) angelegt. Die OSS-Variante (`app/Containerfile`, WildFly 31) nutzt dieselbe UID/GID-Politik.
   - Im Manifest `k8s/deployment.yaml` erzwingt `runAsNonRoot: true` und `allowPrivilegeEscalation: false`, dass der Prozess niemals erhöhte Rechte erlangen kann.
-- **Schreibgeschütztes Root-Dateisystem (`readOnlyRootFilesystem: true`):**
-  - Das gesamte Wurzeldateisystem des Containers inklusive der WildFly-Binärdateien und der ausgerollten `steuer-pruefdienst.war` ist zur Laufzeit unveränderlich.
-  - Ein Angreifer kann selbst bei einer Schwachstelle in der Webanwendung keine Schadsoftware im Container-Dateisystem ablegen oder Startskripte manipulieren.
-  - Schreibzugriffe sind ausschließlich auf drei flüchtige, mit `noexec` und `nosuid` eingehängte Speicherbereiche (`emptyDir`) beschränkt:
-    - `/opt/jboss/wildfly/standalone/tmp`
-    - `/opt/jboss/wildfly/standalone/log`
-    - `/opt/jboss/wildfly/standalone/data`
+- **Bewusst beschreibbares Root-Dateisystem (dokumentierte Ausnahme):**
+  - EAP persistiert zur Laufzeit `standalone_xml_history` — ein striktes `readOnlyRootFilesystem: true` würde den Serverstart verhindern. Stattdessen: schreibbares Root, aber minimal — schreibbar sind ausschließlich vier flüchtige `emptyDir`-Bereiche, drei davon mit `noexec`/`nosuid`:
+    - `/opt/eap/standalone/tmp`
+    - `/opt/eap/standalone/log`
+    - `/opt/eap/standalone/data`
+    - `/opt/eap/standalone/configuration/standalone_xml_history` (EAP-History)
+  - Programmdateien und das WAR stammen aus dem unveränderlichen Image-Layer; jede Änderung erfordert einen neuen Build (Immutable Artifact + GitOps).
 - **Entzug sämtlicher Linux-Capabilities:**
   - Über `capabilities: { drop: ["ALL"] }` werden dem Container alle Kernel-Sonderrechte (wie `NET_RAW` für Paket-Sniffing oder `SYS_ADMIN`) entzogen.
 - **Netzwerksegmentierung (`k8s/networkpolicy.yaml`):**
@@ -59,15 +60,15 @@ Die Containerisierung des Fachverfahrens ist so aufgebaut, dass sie sowohl auf S
 
 ---
 
-## 4. Ebene 3: Härtung von WildFly / JBoss EAP (`app/wildfly/harden-standalone.cli`)
+## 4. Ebene 3: Härtung von WildFly / JBoss EAP (`app/hardening/harden-standalone.cli`)
 
-Statt einer fehleranfälligen manuellen Bearbeitung von XML-Konfigurationsdateien (`standalone.xml`) erfolgt die Härtung des Applikationsservers deterministisch während des Image-Builds über das JBoss-CLI-Skript `app/wildfly/harden-standalone.cli`:
+Statt einer fehleranfälligen manuellen Bearbeitung von XML-Konfigurationsdateien (`standalone.xml`) erfolgt die Härtung des Applikationsservers deterministisch während des Image-Builds über das JBoss-CLI-Skript `app/hardening/harden-standalone.cli`:
 
 1. **Trennung von Anwendungsschnittstelle und Administrationsschnittstelle:**
    - Der öffentliche HTTP-Listener (`8080`) stellt ausschließlich die Fachanwendung bereit.
    - Die Management-Schnittstelle (`9990`) bedient nur die internen Health-Endpunkte (`/health/live`, `/health/ready`) und Metrik-Endpunkte (`/metrics`) und ist über die `NetworkPolicy` von außen unerreichbar.
 2. **Entfernung verräterischer Server-Header (Information Disclosure Prevention):**
-   - Im Subsystem `undertow` werden die Standard-Header `Server` und `X-Powered-By` entfernt bzw. neutralisiert, damit externe Clients keine Rückschlüsse auf die eingesetzte Patchversion von WildFly oder JBoss EAP ziehen können.
+   - Im Subsystem `undertow` werden die Standard-Header `Server` und `X-Powered-By` entfernt bzw. neutralisiert, damit externe Clients keine Rückschlüsse auf die eingesetzte Patchversion von JBoss EAP ziehen können.
 3. **Deaktivierung nicht benötigter Beispielinhalte und Standardinhalte:**
    - Die `welcome-content`-Anwendung sowie unnötige Standard-Deployments werden im Subsystem `undertow` vollständig entfernt.
 4. **Geheimnisverwaltung (Secrets Management):**
@@ -83,9 +84,9 @@ Statt einer fehleranfälligen manuellen Bearbeitung von XML-Konfigurationsdateie
 | Prüfgegenstand | Prüfkriterium | Nachweis im Repository | Status |
 |---|---|---|---|
 | **Linux-Host** | SSH-Passwort-Login und Root-Login deaktiviert | `infra/ansible/roles/linux_hardening/tasks/main.yml` | [x] |
-| **Container-Benutzer** | Prozess läuft unter UID >= 10000, `runAsNonRoot: true` | `app/Containerfile`, `k8s/deployment.yaml` | [x] |
-| **Dateisystemschutz** | `readOnlyRootFilesystem: true` aktiv | `k8s/deployment.yaml` | [x] |
+| **Container-Benutzer** | Prozess läuft unter UID 10001, `runAsNonRoot: true`, dedizierte SA | `app/Containerfile.eap8`, `k8s/deployment.yaml`, `k8s/serviceaccount.yaml` | [x] |
+| **Dateisystemschutz** | Root beschreibbar NUR wegen EAP-History; 4 flüchtige Volumes, Programm aus Image-Layer | `k8s/deployment.yaml` | [x] |
 | **Kernel-Rechte** | `capabilities.drop: ["ALL"]` und `seccompProfile: RuntimeDefault` | `k8s/deployment.yaml` | [x] |
-| **JBoss / WildFly** | Undertow Server-Header entfernt, Welcome-Content deaktiviert | `app/wildfly/harden-standalone.cli` | [x] |
-| **Management-Port** | Port `9990` durch NetworkPolicy vor öffentlichem Zugriff geschützt | `k8s/networkpolicy.yaml` | [x] |
+| **JBoss EAP** | Undertow Server-Header entfernt, Welcome-Content deaktiviert | `app/hardening/harden-standalone.cli` | [x] |
+| **Management-Port** | Port `9990` per NetworkPolicy nur für Monitoring vorgesehen | `k8s/networkpolicy.yaml` (angelegt; Applikation auf MicroShift ausstehend, da sie sonst Route-Traffic blockt) | [ ] |
 | **Verfügbarkeit** | Liveness-Probes und Readiness-Probes sowie Prometheus-Alerts aktiv | `k8s/deployment.yaml`, `ops/monitoring/alerts.yml` | [x] |

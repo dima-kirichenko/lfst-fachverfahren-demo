@@ -2,7 +2,7 @@
 
 **Dokumentenstatus:** Freigegebene Referenzarchitektur  
 **Zielumgebung:** Linux-basierte VM-Umgebungen und Containerumgebungen (k3s / OpenShift-kompatibel)  
-**Applikationsserver:** WildFly 31 (Upstream-Referenz für Red Hat JBoss EAP 8)  
+**Applikationsserver:** Red Hat JBoss EAP 8 (Cluster-Track; OSS-Referenzvariante: WildFly 31 lokal per Compose)  
 
 ---
 
@@ -21,29 +21,29 @@ Der Betrieb erfolgt strikt getrennt nach einer zweistufigen Topologie (Staging u
 1. **Vorproduktionsumgebung und Integrationsumgebung (Staging / Homelab Proxmox VE):**
    - **Hardwarebasis:** GMKtec NucBox G3 Plus (Intel N150, Proxmox Virtual Environment).
    - **Funktion:** Durchführung von Vorabtests, Validierung von Betriebssystem-Patches, Ausführung des Self-Hosted CI/CD-Runners sowie Erstellung von VM-Snapshots vor jedem Release.
-2. **Produktionsnahe Rechenzentrumsumgebung (Oracle Cloud ARM VPS):**
-   - **Hardwarebasis:** ARM64-Serverinstanz unter Enterprise-Linux (RHEL-kompatibel bzw. Ubuntu LTS).
-   - **Funktion:** Gehärteter Zielknoten für die Ausführung der containerisierten Fachanwendung unter k3s sowie der Überwachungskomponenten (Prometheus und Grafana).
+2. **Produktionsnahe Rechenzentrumsumgebung (Lenovo ThinkPad E470):**
+   - **Hardwarebasis:** x86_64-Laptop, RHEL 9.9, per PXE-Kickstart vollautomatisch installiert und bei Red Hat registriert.
+   - **Funktion:** Gehärteter Zielknoten für die Ausführung der containerisierten Fachanwendung unter MicroShift 4.22 (dedizierte ServiceAccount, SCC `nonroot-v2`) sowie der Überwachungskomponenten (Prometheus und Grafana, Rollout offen).
 
 ### Schichtentrennung
 - **Betriebssystemschicht:** Gehärtetes Linux-System, verwaltet durch die Ansible-Rolle `linux_hardening`.
-- **Orchestrierungsschicht:** Leichtgewichtiges Kubernetes (k3s) mit erzwungenem Pod-Sicherheitsstandard `restricted` (kompatibel zu Red Hat OpenShift Security Context Constraints).
-- **Laufzeitschicht (Applikationsserver):** Gehärteter WildFly-Applikationsserver (Jakarta EE 10) mit strikter Trennung zwischen Anwendungsport (`8080`) und internem Managementport bzw. Metrikport (`9990`).
+- **Orchestrierungsschicht:** Staging: leichtgewichtiges Kubernetes (k3s). Produktion: MicroShift 4.22 mit SCC `nonroot-v2` (dazugehöriges RoleBinding in `k8s/rbac.yaml`).
+- **Laufzeitschicht (Applikationsserver):** Gehärtetes Red Hat JBoss EAP 8 (Jakarta EE 10) mit strikter Trennung zwischen Anwendungsport (`8080`) und internem Managementport bzw. Metrikport (`9990`).
 
 ---
 
 ## 3. Standardisierte Bereitstellung und Änderungsmanagement (Release-Management)
 
-Manuelle Eingriffe auf den Produktivsystemen per interaktiver SSH-Sitzung sind im Regelbetrieb ausgeschlossen. Jede Änderung durchläuft einen automatisierten, vierstufigen Prozess über `.github/workflows/deploy-fachverfahren.yml`:
+Manuelle Eingriffe auf den Produktivsystemen per interaktiver SSH-Sitzung sind im Regelbetrieb ausgeschlossen. Jede Änderung durchläuft einen automatisierten Prozess: Build per `.github/workflows/build-eap.yml` (Runner), Transfer per Image-Import auf beide Cluster, Rollout mit Health-Gates (Flux-GitOps als nächster Schritt, derzeit manuell getriggert):
 
 1. **Vorabprüfung und Paketerstellung:**
    - Kompilierung der Jakarta-EE-Anwendung über Maven.
-   - Erstellung des Container-Images nach dem Prinzip der minimalen Angriffsfläche (Multi-Stage Build) und Ausführung des JBoss-CLI-Härtungsskripts `app/wildfly/harden-standalone.cli` zur Build-Zeit.
+   - Erstellung des Container-Images nach dem Prinzip der minimalen Angriffsfläche (Multi-Stage Build) und Ausführung des JBoss-CLI-Härtungsskripts `app/hardening/harden-standalone.cli` zur Build-Zeit.
 2. **Konfigurationsinjektion:**
    - Umgebungsspezifische Parameter (z. B. das aktive Veranlagungsjahr `APP_TARIFF_YEAR` oder Wartungsfenster-Kennungen) werden ausschließlich über `k8s/configmap.yaml` und `k8s/secret.yaml` eingebunden. Das Container-Image selbst bleibt über alle Umgebungen hinweg unverändert (Immutable Artifact).
 3. **Unterbrechungsfreier Rollout (Zero-Downtime Rolling Update):**
    - Das Kubernetes-Deployment (`k8s/deployment.yaml`) startet zunächst die neue Instanz (`maxSurge: 1`, `maxUnavailable: 0`).
-   - Der Datenverkehr wird erst dann auf den neuen Pod geschaltet, wenn die Readiness-Probe (`/health/ready` auf Port `9990`) den vollständigen Start des WildFly-Servers und der Fachanwendung bestätigt.
+   - Der Datenverkehr wird erst dann auf den neuen Pod geschaltet, wenn die Readiness-Probe (`/health/ready` auf Port `9990`) den vollständigen Start des EAP-Servers und der Fachanwendung bestätigt.
 4. **Automatisierte Abnahmeprüfung und Rollback:**
    - Unmittelbar nach dem Rollout prüft das Skript `ops/scripts/verify-readiness.sh` die fachliche und technische Betriebsbereitschaft.
    - Schlägt diese Prüfung fehl, führt die Pipeline automatisch ein `kubectl rollout undo` auf die letzte als stabil bestätigte Version durch.
@@ -57,7 +57,7 @@ Die Überwachung der Betriebsbereitschaft erfolgt kontinuierlich auf drei Ebenen
 | Überwachungsebene | Datenquelle / Endpunkt | Schwellenwert / Alarmbedingung (`ops/monitoring/alerts.yml`) |
 |---|---|---|
 | **Infrastruktur & Linux-Host** | Node Exporter / Systemmetriken | CPU-Dauerlast > 85 %, freier Massenspeicher < 15 % |
-| **Applikationsserver (WildFly / JBoss)** | Management-Schnittstelle `:9990/metrics` & `:9990/health/live` | JVM Heap-Auslastung > 85 % über 2 Minuten, Garbage-Collection-Stalls, Prozessausfall |
+| **Applikationsserver (JBoss EAP 8)** | Management-Schnittstelle `:9990/metrics` & `:9990/health/live` | JVM Heap-Auslastung > 85 % über 2 Minuten, Garbage-Collection-Stalls, Prozessausfall |
 | **Fachanwendung (`steuer-pruefdienst`)** | `:9990/health/ready` & `:8080/api/validate` | Readiness-Status != `UP`, HTTP-5xx-Fehlerquote > 1 %, Antwortzeit (p95) > 500 ms |
 
 ### Selbstheilung (Self-Healing)
@@ -72,18 +72,18 @@ Die Überwachung der Betriebsbereitschaft erfolgt kontinuierlich auf drei Ebenen
 1. **Erkennung:** Alarmierung durch Prometheus Alertmanager bzw. Sichtprüfung im Grafana-Dashboard `Fachverfahren Betriebsbereitschaft`.
 2. **Erstdiagnose (Isolierung):**
    - Prüfung des Pod-Zustands und der letzten Ereignisse (`kubectl describe pod`).
-   - Auswertung der strukturierten WildFly-Serverprotokolle (`kubectl logs`).
+   - Auswertung der strukturierten EAP-Serverprotokolle (`kubectl logs` / `oc logs`).
 3. **Wiederherstellung der Betriebsbereitschaft:**
    - Grundsatz im Rechenzentrumsbetrieb: **Stabilisierung vor Ursachenforschung**.
    - Bei fehlerhaftem Release: Sofortiger Rollback per `kubectl rollout undo deployment/steuer-pruefdienst -n fachverfahren-steuer`.
-   - Bei Host-Störung: Bereitstellung des Knoten-Zustands über OpenTofu und Ansible oder Rücksicherung des letzten Proxmox-VM-Snapshots.
+   - Bei Host-Störung: Neuaufbau des Lenovo-Knotens per PXE-Kickstart, Proxmox-VMs per OpenTofu/Ansible oder Rücksicherung des letzten VM-Snapshots.
 
 ### 5.2 Wiederanlaufparameter (RTO / RPO)
 - **Recovery Time Objective (RTO):**
   - Container-Neustart / Rollback auf dem bestehenden Knoten: **< 60 Sekunden**.
-  - Kompletter Neuaufbau des Linux-Zielknotens per OpenTofu und Ansible: **< 15 Minuten**.
+  - Kompletter Neuaufbau des Linux-Zielknotens per PXE-Kickstart: **< 45 Minuten** (Netinstall, vollautomatisch).
 - **Recovery Point Objective (RPO):**
-  - Für die zustandslose Applikationsserver-Schicht (WildFly): **0 Sekunden** (vollständig in Git versioniert).
+  - Für die zustandslose Applikationsserver-Schicht (EAP): **0 Sekunden** (vollständig in Git versioniert).
   - Für Konfigurationsstände und VM-Snapshots vor Wartungsfenstern: Stand unmittelbar vor Beginn des Wartungsfensters.
 
 ---

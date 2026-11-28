@@ -2,91 +2,92 @@
 
 **Termin:** 30.11.2026, 08:00 Uhr (Online-Vorstellungsgespräch)  
 **Stelle:** IT-Mitarbeiter im Fachverfahrensbetrieb Steuer - ID 244 (Bayerisches Landesamt für Steuern, Nürnberg)  
-**Zweck:** Gezielter Praxisnachweis für die drei im Lebenslauf noch offenen Schwerpunkte (**JBoss/EAP-Anwendungssicherheit**, **Containerbetrieb unter OpenShift/Kubernetes** und **Monitoring der Betriebsbereitschaft**) auf Basis deiner vorhandenen Stärken (**Proxmox, Linux, OpenTofu/Terraform, Ansible, Java-Hintergrund, Dokumentation**).
+**Zweck:** Praxisnachweis für **JBoss/EAP-Anwendungssicherheit**, **Containerbetrieb unter OpenShift/Kubernetes** und **Monitoring der Betriebsbereitschaft** — gezeigt an zwei bewusst getrennten Varianten: **OSS-Track** (WildFly, lokal per Compose) und **Red-Hat-Track** (JBoss EAP 8, k3s-Staging + MicroShift-Prod).
 
 ---
+
+## 0. Zwei Varianten — die ehrliche Rahmung (vor dem Bildschirmteilen klar haben)
+
+| | OSS-Track | Red-Hat-Track |
+|---|---|---|
+| Image | WildFly 31 (`app/Containerfile`, Tag `:oss`) | JBoss EAP 8 (`app/Containerfile.eap8`, Tag `:1.0.0`) |
+| Laufzeit | lokal per `docker-compose.demo.yml` | k3s Staging `.27` + MicroShift Lenovo `.31` |
+| Härtung | dasselbe Skript (`app/hardening/harden-standalone.cli`) | dasselbe Skript |
+| Zweck | schnelle lokale Offline-Builds, Upstream-Vergleich | das, was im Cluster läuft (= Demo) |
+
+Satz dazu: *„WildFly ist der Upstream, aus dem Red Hat EAP baut — ich fahre beide, damit ich Unterschiede sehe. Im Cluster läuft überall dasselbe EAP-Artefakt, Staging wie Prod."*
 
 ## 1. Vorbereitung 15 Minuten vor Gesprächsbeginn (07:45 Uhr)
 
-Öffne vier Browser-Tabs in genau dieser Reihenfolge, damit du während des Gesprächs nicht suchen musst:
-
-1. **Tab 1 (Architektur & Konzepte):** GitHub-Ansicht dieses Repositories (`README.md` und `docs/betriebskonzept.md`).
-2. **Tab 2 (Anwendungssicherheit JBoss/WildFly & Kubernetes):** Geöffnete Dateien `app/wildfly/harden-standalone.cli` und `k8s/deployment.yaml`.
-3. **Tab 3 (CI/CD & Live-Endpunkt):** GitHub Actions Workflow `Deploy Fachverfahren` (`.github/workflows/deploy-fachverfahren.yml`) + daneben der JSON-Endpunkt `/api/info` der laufenden Anwendung.
-4. **Tab 4 (Monitoring & Betriebsbereitschaft):** Grafana-Dashboard (`ops/monitoring/grafana-dashboard-fachverfahren.json`) bzw. die Prometheus-Alarmregeln (`ops/monitoring/alerts.yml`).
-
-### Schneller Vorab-Start im Terminal (Nushell)
-
-Mit einem einzigen Befehl startest du 15 Minuten vor dem Gespräch den gesamten Stack (gehärteter WildFly-Container + Prometheus + vorprovisioniertes Grafana-Dashboard inklusive Auto-Login) und führst die automatische Readiness-Prüfung aus:
+Tunnel aufmachen (demo-stabil, nur localhost):
 
 ```nu
-cd /home/dima/Documents/lfst-fachverfahren-demo
-bash ops/scripts/demo-up.sh
+ssh -f -N -L 8080:10.43.57.39:8080 opsadmin@192.168.178.27
+ssh -f -N -L 8081:10.43.61.74:8080 root@192.168.178.31
 ```
 
-Falls du den Konfigurationswechsel auf das Veranlagungsjahr `2027` während des Gesprächs direkt lokal statt über GitHub Actions vorführen möchtest:
+Vier Browser-Tabs in genau dieser Reihenfolge:
 
-```nu
-bash ops/scripts/demo-live-update.sh 2027 1.1.0
-```
+1. **Tab 1 (Architektur & Konzepte):** `README.md` + `docs/betriebskonzept.md`.
+2. **Tab 2 (Anwendungssicherheit EAP & Kubernetes):** `app/hardening/harden-standalone.cli` + `k8s/deployment.yaml` + `k8s/rbac.yaml`.
+3. **Tab 3 (Live-Endpunkte):** `http://localhost:8080/api/info` (Staging, k3s) + `http://localhost:8081/api/info` (Prod, MicroShift).
+4. **Tab 4 (Monitoring):** `ops/monitoring/alerts.yml` + live `/health/ready` (z. B. `http://localhost:8080` braucht Management-Port — per SSH-Tunnel auf 9990 oder `kubectl exec`-curl; ersatzweise Alert-Regeln zeigen).
 
----
+Prüfung: Beide `/api/info` antworten `tariffYear: "2026"`, Runtime „Red Hat JBoss EAP 8.0".
 
-## 2. Der Einstiegssatz im Gespräch (Wann und wie anbieten?)
+## 2. Der Einstiegssatz im Gespräch
 
-Sobald die Sprache auf **fehlende Produktionserfahrung mit JBoss/EAP oder OpenShift** kommt (oder bei der Frage, wie du dich in neue Fachverfahren einarbeitest), antwortest du ruhig und ehrlich:
+> *„Im produktiven Alltag bei Key-Work lag mein Schwerpunkt auf Proxmox-Virtualisierung, Linux, Infrastructure as Code mit Terraform und Ansible sowie Java/Spring. JBoss EAP und OpenShift hatte ich dort nicht im Produktivbetrieb. Weil diese Punkte für Ihre Stelle zentral sind, habe ich mir zur Vorbereitung eine Referenzumgebung für ein Steuer-Fachverfahren aufgebaut: Staging auf meinem Proxmox-Server zu Hause, Produktion auf einem gehärteten RHEL-Server mit MicroShift — demselben Service, demselben Image auf beiden. Wenn Sie möchten, zeige ich Ihnen in vier Minuten meinen Bildschirm."*
 
-> *„Im produktiven Alltag bei Key-Work lag mein Schwerpunkt auf Proxmox-Virtualisierung, Linux, Infrastructure as Code mit Terraform und Ansible sowie Java/Spring. JBoss EAP und OpenShift hatte ich dort nicht im Produktivbetrieb. Weil diese beiden Punkte zusammen mit dem Monitoring für Ihre Stelle zentral sind, habe ich mir zur Vorbereitung auf unser heutiges Gespräch eine kleine Referenzumgebung für ein Steuer-Fachverfahren aufgebaut: auf meinem lokalen Proxmox-Server als Staging-Knoten und einem Linux-Server in der Oracle Cloud als Ziel-Rechenzentrum. Wenn Sie möchten, zeige ich Ihnen in drei bis vier Minuten meinen Bildschirm."*
+## 3. Das 5-Minuten-Storyboard
 
----
+### Minute 0:00 - 1:00 | Tab 1: Architektur (Anforderungen 1, 2, 5, 7)
 
-## 3. Das 5-Minuten-Storyboard (Schritt für Schritt)
-
-### Minute 0:00 - 1:00 | Tab 1: Architektur & Betriebskonzept (Anforderungen 1, 2, 5, 7)
-
-- **Zeigen:** `README.md` (Architekturschaubild) und `docs/betriebskonzept.md`.
+- **Zeigen:** `README.md` (Diagramm).
 - **Sagen:**
-  - *„Ich habe die Umgebung zweistufig aufgebaut: Lokal auf meinem Proxmox-Server läuft der Staging-Knoten und ein eigener CI/CD-Runner, und als Ziel-Rechenzentrum dient eine ARM-Linux-Instanz in der Oracle Cloud."*
-  - *„Die Bereitstellung und Grundhärtung des Linux-Systems erfolgt vollständig automatisiert über OpenTofu und Ansible. Dazu habe ich ein kurzes Betriebskonzept verfasst, das Bereitstellung, Überwachung, Rollback und die Schnittstellen zu angrenzenden Teams regelt."*
+  - *„Zweistufig: Proxmox zu Hause mit Staging-VM und eigenem CI-Runner, Produktion auf einem Lenovo mit RHEL 9 und MicroShift — per PXE-Kickstart vollautomatisch installiert und bei Red Hat registriert."*
+  - *„Ich fahre bewusst zwei Varianten: WildFly als OSS-Referenz lokal, JBoss EAP im Cluster. Das Artefakt ist überall identisch — Staging und Prod laufen nachweislich dasselbe."*
 
-### Minute 1:00 - 2:15 | Tab 2: Anwendungssicherheit auf Containerbasis, JBoss und EAP (Anforderungen 4, 8)
+### Minute 1:00 - 2:15 | Tab 2: Anwendungssicherheit (Anforderungen 4, 8)
 
-- **Zeigen:** `app/Containerfile.eap8`, `app/wildfly/harden-standalone.cli`, `k8s/deployment.yaml` und `k8s/openshift-route.yaml`.
+- **Zeigen:** `app/hardening/harden-standalone.cli`, `k8s/deployment.yaml`, `k8s/rbac.yaml`.
 - **Sagen:**
-  - *„Über meine aktive Red Hat Developer Subscription (SKU RH00798 für bis zu 16 Nodes) habe ich Zugriff auf RHEL 9, die offiziellen JBoss-EAP-8-Container-Images aus `registry.redhat.io` (`app/Containerfile.eap8`) sowie für schnelle lokale Offline-Builds auf das direkte Upstream-Image WildFly 31 (`app/Containerfile`)."*
-  - *„Mir war wichtig, die Härtung nicht von Hand in der XML-Datei zu machen, sondern reproduzierbar über ein JBoss-CLI-Skript (`harden-standalone.cli`): Der Standard-Welcome-Content wird entfernt, verräterische Server-Header in Undertow werden abgeschaltet, und der Management-Port 9990 ist strikt vom Anwendungsport 8080 getrennt."*
-  - *„Im Kubernetes-Deployment (`k8s/deployment.yaml`) setze ich genau die Restriktionen um, die auch Red Hat OpenShift über seine Security Context Constraints (`restricted-v2`) erzwingt: Der Container läuft strikt als Non-Root mit UID 10001 und Gruppe 0, das Root-Dateisystem ist schreibgeschützt (`readOnlyRootFilesystem: true`), alle Linux-Capabilities sind entzogen (`drop: ALL`), eine `NetworkPolicy` erlaubt den Zugriff auf den Management-Port nur für Prometheus, und für OpenShift bzw. MicroShift liegt in `k8s/openshift-route.yaml` eine TLS-gesicherte Route mit HSTS-Header bereit."*
+  - *„Die Härtung steckt nicht in Hand-XML, sondern in einem JBoss-CLI-Skript zur Build-Zeit: Welcome-Content raus, Server-Header aus, Deployment-Scanner aus — immutable Artifact."*
+  - *„Im Cluster: Non-Root UID 10001, eigene ServiceAccount, OpenShift-SCC nonroot-v2 per RoleBinding, alle Capabilities entzogen. Eine ehrliche Ausnahme dokumentiere ich auch: Das Root-Dateisystem ist beschreibbar, weil EAP seine History persistiert — dafür liegt ein eigenes History-Volume daneben."*
+  - *„Gelernt habe ich dabei: `anyuid` plus `seccompProfile` beißt sich (Red-Hat-KB), `nonroot-v2` passt exakt zu unserer Spec."*
 
-### Minute 2:15 - 3:30 | Tab 3: Unterbrechungsfreies Release in < 60 Sekunden (Anforderungen 1, 2, 6)
+### Minute 2:15 - 3:30 | Tab 3: Unterbrechungsfreies Release (Anforderungen 1, 2, 6)
 
-- **Zeigen:** `/api/info` (zeigt `tariffYear: "2026"`) und den GitHub-Actions-Workflow `.github/workflows/deploy-fachverfahren.yml`.
-- **Aktion:** Starte den Workflow per `Run workflow` mit dem Parameter `tariff_year: 2027` (oder zeige den gerade in ~30 Sekunden durchgelaufenen Run).
+- **Zeigen:** Beide `/api/info`-Tabs (2026), dann live:
+  ```sh
+  kubectl -n fachverfahren-steuer set env deployment/steuer-pruefdienst APP_TARIFF_YEAR=2027
+  kubectl -n fachverfahren-steuer rollout status deployment/steuer-pruefdienst
+  ```
+  Danach beide Tabs neu laden (Staging zuerst umstellen, Prod folgt — oder umgekehrt, Reihenfolge ansagen).
 - **Sagen:**
-  - *„Wenn ein neues Steuerjahr oder ein Patch ausgerollt wird, darf das Fachverfahren für die Finanzämter nicht stehen bleiben. Die Pipeline aktualisiert die Konfiguration und stößt ein Rolling Update an."*
-  - *„Kubernetes schaltet den Verkehr erst auf den neuen Pod, wenn WildFly über `/health/ready` meldet, dass der Applikationsserver und die Fachanwendung bereit sind. Danach prüft `verify-readiness.sh` den Endpunkt fachlich. Würde dieser Test fehlschlagen, führt die Pipeline automatisch ein `kubectl rollout undo` auf die vorherige Version aus."*
+  - *„Steuerjahrwechsel ohne Stillstand: Env ändern, Rolling Update, Kubernetes schaltet erst um, wenn `/health/ready` grün ist."*
+  - *„Danach prüft `verify-readiness.sh` den Endpunkt fachlich — schlägt er fehl, geht's per `rollout undo` zurück."*
 
-### Minute 3:30 - 5:00 | Tab 4: Monitoring der Betriebsbereitschaft (Anforderungen 3, 5, 6)
+### Minute 3:30 - 5:00 | Tab 4: Monitoring (Anforderungen 3, 5, 6)
 
-- **Zeigen:** Grafana-Dashboard bzw. `ops/monitoring/alerts.yml`.
+- **Zeigen:** `alerts.yml` + ein live `curl` auf `/health/ready`.
 - **Sagen:**
-  - *„Für die Überwachung der Betriebsbereitschaft liest Prometheus die Metriken und Health-Checks des WildFly-Servers aus. In `alerts.yml` habe ich drei typische Betriebsalarmierungen hinterlegt: Ausfall der Readiness-Probe, erhöhte HTTP-5xx-Fehlerrate und JVM-Heap-Auslastung über 85 Prozent."*
-  - *„Gerade für die Mitarbeit in abteilungsübergreifenden Arbeitsgruppen hilft diese Struktur sehr: Die Entwicklung liefert gegen einen klaren Vertrag (`/health/ready`, `/metrics`), die IT-Sicherheit prüft gegen das Sicherheitskonzept, und der Betrieb hat ein verlässliches Runbook für Störungen."*
+  - *„Prometheus liest Health und Metriken vom Management-Port, drei Alarmregeln liegen im Repo: Readiness-Ausfall, HTTP-5xx, JVM-Heap über 85 Prozent."*
+  - *„Für die Zusammenarbeit heißt das: klare Verträge — `/health/ready` für den Betrieb, `/metrics` für die Überwachung, ConfigMaps für die Fachlichkeit."*
 
----
+## 4. Rückfallplan (kein Screen-Sharing)
 
-## 4. Rückfallplan (Falls Bildschirmteilen nicht gewünscht oder Verbindung langsam ist)
+> *„Kein Problem, in drei Sätzen: Ich habe ein Steuer-Fachverfahren als EAP-Container gebaut — Härtung per JBoss-CLI zur Build-Zeit, Non-Root mit OpenShift-SCC. Dasselbe Image läuft auf k3s-Staging und MicroShift-Prod, nachweislich identisch per API-Antwort. Releases laufen per Rolling Update mit Health-Gates und fachlichem Readiness-Check, daneben eine WildFly-OSS-Variante für den Upstream-Vergleich."*
 
-Falls das Gremium sagt *„Wir haben im Zeitplan keinen Slot für Screen-Sharing, erzählen Sie es uns kurz mündlich"*, fasst du das Projekt in **45 Sekunden** zusammen:
+## 5. Spickzettel für Nachfragen
 
-> *„Kein Problem, ich fasse es in drei Sätzen zusammen: Ich habe zur Vorbereitung ein Jakarta-EE-Fachverfahren auf WildFly - dem Upstream von JBoss EAP - in einem gehärteten Container aufgesetzt. Dabei habe ich die Härtung über ein JBoss-CLI-Skript automatisiert und den Container nach OpenShift-Regeln als Non-Root mit schreibgeschütztem Dateisystem und NetworkPolicy abgesichert. Über meinen lokalen Proxmox-Runner rolle ich Updates ohne Ausfallzeit auf einen Linux-Knoten in der Oracle Cloud aus und überwache die Betriebsbereitschaft mit Prometheus-Readiness-Probes und automatischem Rollback."*
-
----
-
-## 5. Spickzettel für gezielte technische Nachfragen des Fachbereichs (Herr Wittig / Herr Wittler)
-
-- **Frage:** *„Was ist der Unterschied zwischen einer Liveness-Probe und einer Readiness-Probe beim Applikationsserver?"*
-  - **Antwort:** *„Die Liveness-Probe (`/health/live`) prüft, ob der WildFly-Prozess selbst noch lebt oder z. B. in einem Deadlock hängt - schlägt sie fehl, startet Kubernetes den Container neu. Die Readiness-Probe (`/health/ready`) prüft, ob das Fachverfahren fertig geladen ist und Anfragen verarbeiten kann - schlägt sie fehl, wird der Pod nur aus dem Loadbalancer genommen, ohne ihn sofort abzuschießen."*
-- **Frage:** *„Warum braucht man bei `readOnlyRootFilesystem: true` in WildFly trotzdem `emptyDir`-Mounts?"*
-  - **Antwort:** *„Weil WildFly zur Laufzeit temporäre Deployment-Artefakte, Transaktionsdaten und Logs nach `standalone/tmp`, `standalone/data` und `standalone/log` schreibt. Diese drei Pfade mounte ich als flüchtige `emptyDir`-Volumes mit `noexec`, während alle Programmdateien und das WAR-Archiv schreibgeschützt bleiben."*
-- **Frage:** *„Warum Gruppe 0 (`GID 0`) im Containerfile, wenn es doch Non-Root sein soll?"*
-  - **Antwort:** *„Red Hat OpenShift startet Container standardmäßig mit einer zufällig zugewiesenen, hohen User-ID, weist dem Prozess aber immer die Gruppe 0 zu. Wenn die Verzeichnisse für die Gruppe 0 schreibbar sind, läuft der Container unter jeder beliebigen Non-Root-UID auf OpenShift genauso sauber wie auf Standard-Kubernetes."*
+- **„Warum ist das Root-Dateisystem nicht read-only?"**
+  - *„Weil EAP seine `standalone_xml_history` zur Laufzeit schreibt. Statt das zu verbiegen, liegt ein eigenes leeres Volume daneben — dokumentierter Kompromiss, kein Versehen."*
+- **„Warum UID 10001 hart statt OpenShift-Arbitrary-UID?"**
+  - *„Probiert — die zugewiesene UID stirbt mit `setgroups`-Fehler auf diesem Node. 10001 + Gruppe 0 erfüllt `nonroot-v2` exakt und läuft auf k3s wie MicroShift."*
+- **„Warum überall dasselbe Image?"**
+  - *„Damit Staging-Aussagen über Prod gelten. Umgebungen unterscheiden sich per Config, nicht per Artefakt — das ist der ganze Sinn."*
+- **„Liveness vs. Readiness?"**
+  - *„Live (`/health/live`): Prozess hängt? → Neustart. Ready (`/health/ready`): Fachverfahren geladen? → sonst raus aus dem Loadbalancer, ohne Kill."*
+- **„Warum Gruppe 0 bei Non-Root?"**
+  - *„OpenShift-Standard: beliebige UID, immer Gruppe 0. Verzeichnisse gruppen-schreibbar → läuft überall."*
