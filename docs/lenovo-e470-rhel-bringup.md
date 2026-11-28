@@ -80,13 +80,19 @@ Echte Werte: gitignorierte lokale Dateien + Kickstart unter `/tmp` (nicht im Rep
 
 ## Stand der Installation (28.11., Nachmittag)
 
-- RHEL 10.3 (Coughlan) installiert, bootet von Platte, Login-Prompt da.
+- RHEL 9.9 (Plow) installiert, bootet von Platte, Login-Prompt da (zweiter
+  Durchgang; 10.3 zuvor verworfen, s. Punkt 8).
 - SSH als root per Key funktioniert (`.31`).
 - `subscription-manager`: **Registered** (System + Org eingetragen).
-- Repos: BaseOS + AppStream aktiv; `rhocp`/`fast-datapath` für RHEL 10
-  deaktiviert gelassen (kein Content, s. Punkt 8).
-- Inventar im Hybrid-Cloud-Portal war vor der Installation leer; System
-  sollte nach der Registrierung dort erscheinen (noch zu verifizieren).
+- VG heißt `rhel` (MicroShift-Standard), **37,9 GB frei** — bestätigt.
+- Repos: BaseOS + AppStream + `rhocp-4.22-for-rhel-9` + `fast-datapath-for-rhel-9`.
+- Insights-Client registriert (erster Report als `lenovo-e470.fritz.box`).
+- Inventar im Portal: System vorhanden (Name aktualisiert sich per Report).
+- **MicroShift 4.22.20 + openshift-clients installiert, Pull-Secret unter
+  `/etc/crio/openshift-pull-secret` (600 root), Firewall-Regeln gesetzt,
+  Service aktiv, Node `lenovo-e470` (v1.35.9) `Ready`, alle CSV `Succeeded`.
+- OFFEN: Demo-App auf MicroShift deployen (Image-Transfer Runner → Lenovo,
+  Manifeste mit EAP-Patches), Flux-Bootstrap auf Staging, k3s-Backport.
 
 ## k3s-Staging: Deploy-Befunde (28.11., Subagent)
 
