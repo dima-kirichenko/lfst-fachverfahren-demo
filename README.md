@@ -1,8 +1,8 @@
 # lfst-fachverfahren-demo: Referenzarchitektur für den Betrieb von Steuer-Fachanwendungen
 
-Dieses Repository demonstriert den automatisierten, gehärteten und überwachten Betrieb einer behördlichen Jakarta-EE-Fachanwendung (`steuer-pruefdienst`) auf Basis von Enterprise-Linux, WildFly (dem direkten Upstream von Red Hat JBoss Enterprise Application Platform) sowie einer OpenShift-kompatiblen Kubernetes-Umgebung (k3s / Rootless Podman).
+Dieses Repository demonstriert den automatisierten, gehärteten und überwachten Betrieb einer behördlichen Jakarta-EE-Fachanwendung (`steuer-pruefdienst`) auf **Red Hat JBoss EAP 8** (per Galleon-Feature-Packs auf UBI 9 provisioniert, kein WildFly mehr im laufenden System).
 
-Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE** auf GMKtec NucBox G3 Plus, Intel N150) als Staging-System und Self-Hosted CI/CD-Runner mit einem entkoppelten Ziel-Rechenzentrumsknoten (**Oracle Cloud Always Free ARM VPS** auf Enterprise-Linux-Basis).
+Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox G3 Plus als Staging-System + Self-Hosted CI/CD-Runner, Dell Latitude E5470 als zweiter Node in Vorbereitung) mit einem entkoppelten Zielknoten (**Lenovo ThinkPad E470**: RHEL 9.9 + MicroShift 4.22 als OpenShift-kompatible Produktions-Demo). Oracle Cloud ARM bleibt Stretch-Goal.
 
 ---
 
@@ -13,40 +13,43 @@ Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE** auf GMKtec Nuc
 | Homelab / Staging-Standort (GMKtec NucBox G3 Plus - Proxmox VE)         |
 |                                                                         |
 |  +-------------------------------+   +-------------------------------+  |
-|  | VM 1: Self-Hosted Runner      |   | VM 2: Staging & Vorabtest     |  |
-|  | - GitHub Actions Runner       |   | - Rootless Podman / k3s       |  |
-|  | - Maven / Buildah Cache       |   | - WildFly 31 Staging-Instanz  |  |
-|  | - OpenTofu & Ansible Control  |   | - Snapshot vor jedem Release  |  |
+|  | VM 245: Self-Hosted Runner    |   | VM 244: Staging & Vorabtest   |  |
+|  | - GitHub Actions Runner       |   | - k3s v1.37 (containerd)      |  |
+|  | - Maven / Podman Image-Builds |   | - JBoss EAP 8 Staging-Instanz  |  |
+|  | - OpenTofu & Ansible Control  |   |   (Image eap8, Tag je Release)  |  |
 |  +---------------+---------------+   +-------------------------------+  |
+|  | Dell E5470 (pve-dell): Proxmox pur, bereit als 2. k3s-Node (offen) |  |
 +------------------|------------------------------------------------------+
                    |
-                   | Verschlüsselter Rollout (SSH / WireGuard / TLS 1.3)
+                   | Image-Transfer (podman save / scp, TLS via SSH)
                    v
 +-------------------------------------------------------------------------+
-| Ziel-Rechenzentrum (Oracle Cloud Always Free ARM VPS - Linux)           |
+| Prod-Demo (Lenovo ThinkPad E470 - RHEL 9.9 + MicroShift 4.22)           |
 |                                                                         |
 |  +-------------------------------------------------------------------+  |
-|  | Gehärtetes Linux-Basissystem (Ansible Role: linux_hardening)      |  |
-|  | - SSH Key-Only, Firewalld/UFW, Kernel-Sysctl, Auditd              |  |
+|  | Gehärtetes RHEL 9.9 (Kickstart: deutsches Minimalprofil + SSH)    |  |
+|  | - Registriert (Activation Key), Insights-Client meldet           |  |
+|  | - VG `rhel` mit freiem Platz für MicroShift-LVMS                 |  |
 |  +-------------------------------------------------------------------+  |
-|  | Container-Plattform (k3s mit PodSecurity Standard "restricted")   |  |
+|  | MicroShift (OCP-kompatibel, SCC nonroot-v2, eigene ServiceAccount)|  |
 |  |                                                                   |  |
 |  |  +-------------------------------------------------------------+  |  |
 |  |  | Namespace: fachverfahren-steuer                             |  |  |
 |  |  |                                                             |  |  |
-|  |  |  [Pod: steuer-pruefdienst (WildFly 31 / Jakarta EE 10)]     |  |  |
-|  |  |  - Non-Root Ausführung (UID 10001 / GID 0 OpenShift-ready)  |  |  |
-|  |  |  - Read-Only Root-Dateisystem (readOnlyRootFilesystem)      |  |  |
-|  |  |  - JBoss CLI Härtung (harden-standalone.cli)                |  |  |
+|  |  |  [Pod: steuer-pruefdienst (JBoss EAP 8.0 / Jakarta EE 10)]  |  |  |
+|  |  |  - Non-Root (UID 10001, dedicated SA, nonroot-v2)          |  |  |
+|  |  |  - Beschreibbares Root nötig (EAP schreibt History)        |  |  |
+|  |  |  - JBoss CLI Härtung (harden-standalone.cli, Scanner aus)  |  |  |
 |  |  |  - Readiness & Liveness Probes (/health/ready, /health/live)|  |  |
 |  |  +------------------------------+------------------------------+  |  |
 |  +---------------------------------|---------------------------------+  |
 |                                    | Scrape (:9990/metrics & :8080)     |
 |  +---------------------------------v---------------------------------+  |
-|  | Monitoring & Betriebsbereitschaft (Prometheus + Grafana)          |  |
-|  | - Überwachung von Applikationsserver, JVM-Heap und Fehlerraten    |  |
-|  | - Alarmierung über alerts.yml bei Verlust der Betriebsbereitschaft|  |
+|  | Monitoring (Repo-vorbereitet: Prometheus + Grafana, Rollout offen)|  |
 |  +-------------------------------------------------------------------+  |
++-------------------------------------------------------------------------+
+| Stretch-Goal: Oracle Cloud ARM (Status ungeklärt), Flux-GitOps auf     |
+| Staging (geplant), Ingress/Route statt SSH-Tunnel (geplant)            |
 +-------------------------------------------------------------------------+
 ```
 
@@ -57,13 +60,13 @@ Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE** auf GMKtec Nuc
 | Anforderung aus dem Aufgabengebiet | Technische Umsetzung in diesem Repository |
 |---|---|
 | **1. Bereitstellung von Fachanwendungen auf Basis von Linux-Systemen** | Reproduzierbare Bereitstellung des Jakarta-EE-Fachverfahrens `steuer-pruefdienst` auf gehärtetem Linux mittels Ansible (`infra/ansible/site.yml`) und Container-Rollout (`.github/workflows/deploy-fachverfahren.yml`). |
-| **2. Konfiguration und Einrichtung von VM-Umgebungen und Containerumgebungen** | Deklarative VM-Bereitstellung für Proxmox und OCI mittels OpenTofu (`infra/tofu/main.tf`) sowie Einrichtung von k3s und Rootless Podman über Ansible (`infra/ansible/roles/container_runtime`). |
+| **2. Konfiguration und Einrichtung von VM-Umgebungen und Containerumgebungen** | Deklarative VM-Bereitstellung für Proxmox mittels OpenTofu (`infra/tofu/main.tf`) sowie k3s auf Staging und MicroShift 4.22 auf RHEL 9.9 (Lenovo, Kickstart PXE-Netinstall). |
 | **3. Monitoring und Überwachung der Betriebsbereitschaft der Applikationsserver** | MicroProfile-Health-Checks (`ReadinessHealthCheck.java`), Prometheus-Scraping des WildFly-Management-Endpunkts (`ops/monitoring/prometheus.yml`), Alarmregeln (`ops/monitoring/alerts.yml`) und Grafana-Dashboard (`ops/monitoring/grafana-dashboard-fachverfahren.json`). |
-| **4. Implementierung von Anwendungssicherheit auf Containerbasis, JBoss und EAP** | Automatisierte Härtung von WildFly (Upstream zu JBoss EAP 8) per JBoss-CLI (`app/wildfly/harden-standalone.cli`), Non-Root-Container (`app/Containerfile`), schreibgeschütztes Root-Dateisystem, Entzug aller Linux-Capabilities (`k8s/deployment.yaml`) und strikte Netzwerksegmentierung (`k8s/networkpolicy.yaml`). |
+| **4. Implementierung von Anwendungssicherheit auf Containerbasis, JBoss und EAP** | Automatisierte Härtung von JBoss EAP 8 per JBoss-CLI (`app/wildfly/harden-standalone.cli`, u. a. Deployment-Scanner aus), Non-Root-Container mit dedizierter ServiceAccount (UID 10001, SCC `nonroot-v2` auf MicroShift), Entzug aller Linux-Capabilities (`k8s/deployment.yaml`, `k8s/rbac.yaml`) und strikte Netzwerksegmentierung (`k8s/networkpolicy.yaml`). Hinweis: Root-Dateisystem bewusst beschreibbar — EAP persistiert `standalone_xml_history` (leeres History-Volume als Kompromiss). |
 | **5. Erstellung von Konzepten zum Betrieb von Fachverfahren im Rechenzentrum** | Vollständiges Betriebskonzept in `docs/betriebskonzept.md` (SLA, Wartungsfenster, Rollback, Wiederanlauf) und Sicherheitskonzept in `docs/sicherheitskonzept.md`. |
 | **6. Mitarbeit in abteilungsübergreifenden Arbeitsgruppen** | Verbindliche Schnittstellenverträge (Health-Probes, Metriken, externe Konfiguration über ConfigMaps/Secrets) zwischen Anwendungsentwicklung, Systembetrieb und Informationssicherheit (siehe `docs/betriebskonzept.md`, Abschnitt 6). |
 | **7. Virtuelle Maschinen (Proxmox / Hypervisor)** | Proxmox-VM-Automation für Staging und Self-Hosted Runner inklusive Snapshot-Konzept vor produktiven Freigaben (`infra/tofu/main.tf`). |
-| **8. Containertechnologie auf Basis von OpenShift / Kubernetes** | Manifeste in `k8s/` erfüllen den Kubernetes-Standard `restricted` sowie die Anforderungen von Red Hat OpenShift Security Context Constraints (SCC `restricted-v2`: Ausführung unter beliebiger Non-Root-UID mit Gruppenzugehörigkeit `GID 0`). |
+| **8. Containertechnologie auf Basis von OpenShift / Kubernetes** | Manifeste in `k8s/` (Namespace, ConfigMap, ServiceAccount + SCC-RoleBinding, Deployment, Service, Route, NetworkPolicy) laufen auf k3s (Staging) und MicroShift 4.22 (Prod-Demo, SCC `nonroot-v2`, UID 10001 fest). |
 
 ---
 
@@ -72,10 +75,10 @@ Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE** auf GMKtec Nuc
 - `app/` - Jakarta-EE-10-Fachanwendung (`steuer-pruefdienst`), JBoss-CLI-Härtungsskript und OpenShift-kompatibles `Containerfile`
 - `infra/tofu/` - OpenTofu-Definitionen für den Oracle Cloud ARM Rechenzentrumsknoten und die Proxmox-Staging-VM
 - `infra/ansible/` - Ansible-Playbooks und Rollen zur Linux-Basishärtung und Laufzeitkonfiguration
-- `k8s/` - Gehärtete Kubernetes-Manifeste (Namespace, ConfigMap, Secret-Vorlage, Deployment, Service, NetworkPolicy)
+- `k8s/` - Kubernetes-Manifeste (Namespace, ConfigMap, Secret-Vorlage, ServiceAccount, SCC-RoleBinding, Deployment, Service, Route, NetworkPolicy)
+- `docs/` - Betriebskonzept, Sicherheitskonzept, Interview-Leitfaden, Lenovo-Bringup, OSS↔Red-Hat-Mapping, Statusboard
 - `ops/monitoring/` - Prometheus-Konfiguration, Alert-Regeln und Grafana-Dashboard für die Betriebsbereitschaft
 - `ops/scripts/` - Skript zur automatisierten Prüfung der Betriebsbereitschaft (`verify-readiness.sh`)
-- `docs/` - Deutsches Betriebskonzept, Sicherheitskonzept und Interview-Leitfaden
 
 ---
 
@@ -137,12 +140,16 @@ http get http://127.0.0.1:9990/health/ready
 ### Bereitstellung im Kubernetes-Cluster (k3s / OpenShift-kompatibel)
 
 ```nu
-# 1. Namespace und Konfiguration anwenden
+# 1. Namespace, Konfiguration, ServiceAccount und Workload anwenden
 kubectl apply -f k8s/namespace.yaml
 kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/serviceaccount.yaml
+kubectl apply -f k8s/rbac.yaml
 kubectl apply -f k8s/deployment.yaml
 kubectl apply -f k8s/service.yaml
-kubectl apply -f k8s/networkpolicy.yaml
+# ACHTUNG: k8s/networkpolicy.yaml NICHT blind anwenden (erwartet Namespaces
+# ingress-system/monitoring, blockt sonst Route-Traffic auf MicroShift).
+# k8s/openshift-route.yaml braucht echte Domain statt Platzhalter.
 
 # 2. Rollout-Status überwachen
 kubectl rollout status deployment/steuer-pruefdienst -n fachverfahren-steuer --timeout=60s
