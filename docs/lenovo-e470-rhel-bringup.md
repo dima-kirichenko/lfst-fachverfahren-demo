@@ -108,6 +108,51 @@ Echte Werte: gitignorierte lokale Dateien + Kickstart unter `/tmp` (nicht im Rep
 - MicroShift-SCC: `nonroot-v2` erneut an SA `steuer-pruefdienst` gebunden;
   UID 10001 hart bleibt (1000130000-Variante = setgroups-Fehler).
 
+## MicroShift-Dell-VM 246 + Zero-Trust-NetworkPolicy (28.11., abends)
+
+- Dell-Host (`.29`) bekam `vmbr0` mit statischer `.29` (Backup der ursprünglichen
+  `/etc/network/interfaces` unter `/root/interfaces.bak-20261128`).
+- VM 246 `microshift-dell`: 4 vCPU / 12 GB / 200→240 GB Disk (80 GB reichten
+  wegen 40+8+150 GB Kickstart-Plan nicht; +120 G, +40 G Korrektur), UEFI q35,
+  PXE-first während Installation, danach Boot von Platte. DHCP-IP `.37` in
+  der FritzBox festgenagelt (MAC `BC:24:11:90:B9:C1`).
+- RHEL 9.9 + MicroShift 4.22.20 installiert; VG `rhel` 39,4 GB frei; eigene
+  RHSM-ID `e8c64872-…` (Name meldet nach erstem Insights-Report korrekt).
+- App-Deploy identisch zum Lenovo; Image-ID `4634cebed9fc…` auf Runner/Lenovo/
+  Dell übereinstimmend, `/api/info` positiv.
+
+### Warum es nach VM-Reboot 20:02 nicht mehr funktionierte
+
+- Ausgangslage: Node→Pod IP geht, Pod→Pod und Host→ClusterIP tot.
+- OVS-Ports `up`, Bindings (UID/IP/MAC) korrekt, OpenFlow-Flows und LB-Gruppen
+  programmiert; `conntrack` zeigte DNAT passiert (`10.42.0.x`), aber `UNREPLIED`.
+- `ovs-appctl ofproto/trace` zeigte Drop in den ACL-Tabellen (nicht OVN-Routing).
+- Differenz zum Lenovo: Auf Dell war die alte Zero-Trust-NetworkPolicy
+  (`k8s/networkpolicy.yaml`, nur `ingress-system`/`monitoring` erlaubt)
+  appliziert worden — Namespaces existieren dort nicht → totaler Ingress-Deny.
+- Nach Löschen sofort Pod-zu-Pod und ClusterIP OK.
+- Isolierung: Egress-Policy funktioniert; Ingress-Policy mit allow-all erlaubt
+  Pod/Router→ClusterIP, aber **Host/Node→ClusterIP bleibt geblockt** (OVN-
+  Verhalten auf MicroShift 4.22). Deshalb: Zugang über Route (HTTPS, Router-
+  Pod→Service), nicht über Tunnel auf ClusterIP.
+- OVN-Node-Pod-Neustart half ebenfalls beim einen Drop (ACL-Reprogrammierung),
+  der ursprüngliche Fehler blieb aber die falsche Policy. Keine Änderung an
+  OVN-DB oder am Host-Netz nötig.
+
+### Finaler Stand
+
+- `k8s/networkpolicy.yaml`: Zero Trust Ingress+Egress — 8080 nur eigener
+  Namespace + `openshift-ingress`; 9990 nur Monitoring; Egress DNS + eigener
+  Namespace. Live angewendet und Route mit `/api/info` verifiziert.
+- Route: `https://steuer-pruefdienst-fachverfahren-steuer.apps.example.com`
+  (Platzhalter-Domain). Erreichbar im LAN mit
+  `curl -k -H 'Host: …apps.example.com' https://192.168.178.37/api/info`.
+- Firewall auf `.37` blockiert Port 443 von außen absichtlich; Route ist im
+  Cluster erreichbar, LAN-Exposition aktuell NICHT freigegeben (zero trust).
+- SSH-Tunnel 8082 (auf ClusterIP) funktioniert mit aktiver Ingress-Policy
+  **nicht mehr** — bewusst, weil Node→ClusterIP geblockt wird. Demo-Browser-
+  Zugang über SSH+HTTPS-Tunnel auf Router-Port 443 (Host-Header setzen).
+
 ## k3s-Staging: Deploy-Befunde (28.11., Subagent)
 
 - `/api/info` antwortet, `tariffYear: 2026`, 2/2 Pods Running, Service

@@ -1,8 +1,22 @@
+# Zero-Trust-Policy, getestet auf MicroShift 4.22 (28.11.2026).
+# Zugelassen:
+#  - 8080 aus openshift-ingress (OpenShift-Router / Route)
+#  - 8080 aus eigenem Namespace (Service, Pod-zu-Pod)
+#  - 9990 nur aus Monitoring-Namespaces
+#  - Egress: DNS + eigener Namespace
+# Wichtig: Direkter Host/Node -> ClusterIP-Zugriff wird von OVN bei aktiver
+# Ingress-Policy geblockt (27/28.11. auf microshift-dell nachgewiesen).
+# Deshalb fuer Demo/Publikation Route statt Tunnel auf ClusterIP verwenden.
+# Fuer k3s: openshift-ingress existiert dort nicht; der Router-Allow greift
+# nicht, Same-Namespace-Allow bleibt. Flux/Kustomize-Overlay steuert das je
+# Umgebung (TODO docs/status.md).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: steuer-pruefdienst-zero-trust
   namespace: fachverfahren-steuer
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
 spec:
   podSelector:
     matchLabels:
@@ -11,15 +25,25 @@ spec:
     - Ingress
     - Egress
   ingress:
-    # Allow application traffic on port 8080 from ingress gateway namespace
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-system
+        - podSelector: {}
       ports:
         - protocol: TCP
           port: 8080
-    # Allow health and metrics scraping on management port 9990 from monitoring namespace only
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-ingress
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-monitoring
+      ports:
+        - protocol: TCP
+          port: 9990
     - from:
         - namespaceSelector:
             matchLabels:
@@ -28,9 +52,10 @@ spec:
         - protocol: TCP
           port: 9990
   egress:
-    # Allow DNS resolution inside cluster
     - to:
         - namespaceSelector: {}
       ports:
         - protocol: UDP
           port: 53
+    - to:
+        - podSelector: {}
