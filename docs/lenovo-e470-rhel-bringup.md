@@ -94,6 +94,20 @@ Echte Werte: gitignorierte lokale Dateien + Kickstart unter `/tmp` (nicht im Rep
 - OFFEN: Demo-App auf MicroShift deployen (Image-Transfer Runner → Lenovo,
   Manifeste mit EAP-Patches), Flux-Bootstrap auf Staging, k3s-Backport.
 
+## Image-Update 28.11. (Runtime-Label EAP 8.0)
+
+- Anlass: `/api/info` meldete irrefuehrend „WildFly … (EAP compatible)",
+  obwohl echtes JBoss EAP 8 laeuft. Fix: eine Zeile in
+  `TaxValidationResource.java` → „Red Hat JBoss EAP 8.0 (Jakarta EE 10)",
+  Push triggert Build-Workflow auf Runner (Image-ID 4634cebed9fc).
+- Verteilung: Staging per `podman save | k3s ctr import` + Umtag,
+  Lenovo per `save | gzip` + scp + `podman load` + Tag (Digest-Match
+  auf beiden Clustern verifiziert).
+- Danach je Cluster: Rollout-Restart, jboss-cli-WAR-Deploy pro Pod
+  (Scanner bleibt aus), `/api/info`-Beleg beider Cluster mit neuem Label.
+- MicroShift-SCC: `nonroot-v2` erneut an SA `steuer-pruefdienst` gebunden;
+  UID 10001 hart bleibt (1000130000-Variante = setgroups-Fehler).
+
 ## k3s-Staging: Deploy-Befunde (28.11., Subagent)
 
 - `/api/info` antwortet, `tariffYear: 2026`, 2/2 Pods Running, Service
