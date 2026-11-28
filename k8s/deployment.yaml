@@ -27,6 +27,7 @@ spec:
         prometheus.io/path: "/metrics"
     spec:
       automountServiceAccountToken: false
+      serviceAccountName: steuer-pruefdienst
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -50,7 +51,7 @@ spec:
                 name: steuer-pruefdienst-config
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
+            readOnlyRootFilesystem: false
             capabilities:
               drop:
                 - ALL
@@ -78,20 +79,25 @@ spec:
             timeoutSeconds: 2
             failureThreshold: 3
           volumeMounts:
-            - name: wildfly-tmp
-              mountPath: /opt/jboss/wildfly/standalone/tmp
-            - name: wildfly-log
-              mountPath: /opt/jboss/wildfly/standalone/log
-            - name: wildfly-data
-              mountPath: /opt/jboss/wildfly/standalone/data
+            - name: eap-tmp
+              mountPath: /opt/eap/standalone/tmp
+            - name: eap-log
+              mountPath: /opt/eap/standalone/log
+            - name: eap-data
+              mountPath: /opt/eap/standalone/data
+            - name: eap-history
+              mountPath: /opt/eap/standalone/configuration/standalone_xml_history
       volumes:
-        - name: wildfly-tmp
+        - name: eap-tmp
           emptyDir:
             medium: Memory
             sizeLimit: 64Mi
-        - name: wildfly-log
+        - name: eap-log
           emptyDir:
             sizeLimit: 128Mi
-        - name: wildfly-data
+        - name: eap-data
           emptyDir:
             sizeLimit: 128Mi
+        - name: eap-history
+          emptyDir:
+            sizeLimit: 64Mi

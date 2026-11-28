@@ -1,0 +1,22 @@
+# Bindet die OpenShift-SCC nonroot-v2 an die App-ServiceAccount.
+# Unsere Pod-Spec (UID 10001, fsGroup 0, seccomp RuntimeDefault) erfuellt
+# nonroot-v2 exakt. HINWEIS: Dieses ClusterRole existiert nur auf
+# OpenShift/MicroShift, nicht auf k3s — beim Flux-Onboarding pro Umgebung
+# per Overlay steuern (auf k3s bleibt das Binding wirkungslos, schaedlich
+# ist es nicht). Manuelle Alternative (nicht GitOps-fähig, nur Doku):
+# oc adm policy add-scc-to-user nonroot-v2 -z steuer-pruefdienst -n fachverfahren-steuer
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: steuer-pruefdienst-nonroot-v2
+  namespace: fachverfahren-steuer
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: "system:openshift:scc:nonroot-v2"
+subjects:
+  - kind: ServiceAccount
+    name: steuer-pruefdienst
+    namespace: fachverfahren-steuer
