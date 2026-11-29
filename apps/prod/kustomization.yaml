@@ -9,7 +9,7 @@ resources:
 images:
   - name: localhost/lfst-steuer-pruefdienst
     newName: 192.168.178.30:8080/lfst/steuer-pruefdienst
-    newTag: sha-5475aa82878480fabe5894536508a3049db3b1ec
+    newTag: sha-c506352a5818b19801977904e16dafc383bc4c4b
 
 patches:
   - target:
