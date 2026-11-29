@@ -24,8 +24,8 @@ public class TaxValidationResource {
         this.validator = validator;
     }
 
-    /** No-args fuer den Container (Proxy-Erzeugung). */
-    protected TaxValidationResource() {
+    /** Public No-Args fuer JAX-RS (RESTEasy erzeugt die Resource selbst). */
+    public TaxValidationResource() {
         this.validator = new TaxNumberValidator();
     }
 
