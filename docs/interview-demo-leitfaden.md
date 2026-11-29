@@ -76,10 +76,10 @@ Prüfung: Beide `/api/info` antworten `tariffYear: "2026"`, Runtime „Red Hat J
 
 ### Minute 3:30 - 5:00 | Tab 4: Monitoring (Anforderungen 3, 5, 6)
 
-- **Zeigen:** `alerts.yml` + ein live `curl` auf `/health/ready`.
+- **Zeigen:** `alerts.yml` + Dashboard-JSON (beide versioniert) + live `curl` auf `/health/ready` und `/metrics` (Management-Port 9990, antworten beide).
 - **Sagen:**
-  - *„Prometheus liest Health und Metriken vom Management-Port, drei Alarmregeln liegen im Repo: Readiness-Ausfall, HTTP-5xx, JVM-Heap über 85 Prozent."*
-  - *„Für die Zusammenarbeit heißt das: klare Verträge — `/health/ready` für den Betrieb, `/metrics` für die Überwachung, ConfigMaps für die Fachlichkeit."*
+  - *„Die Verträge stehen: `/health/ready` für den Betrieb, `/metrics` für die Überwachung — beide live abfragbar. Drei Alarmregeln und ein Grafana-Dashboard liegen versioniert im Repo."*
+  - *„Ehrlich dazu: Ein Prometheus, der das scraped, läuft hier noch nicht — die Endpunkte und Regeln sind fertig, der Scraper ist der nächste Ausbau. Genau so würde ich es auch produktiv staffeln: erst instrumentieren, dann einsammeln."*
 
 ## 4. Rückfallplan (kein Screen-Sharing)
 
