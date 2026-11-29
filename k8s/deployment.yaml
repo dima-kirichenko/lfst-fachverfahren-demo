@@ -83,8 +83,6 @@ spec:
               mountPath: /opt/eap/standalone/tmp
             - name: eap-log
               mountPath: /opt/eap/standalone/log
-            - name: eap-data
-              mountPath: /opt/eap/standalone/data
             - name: eap-history
               mountPath: /opt/eap/standalone/configuration/standalone_xml_history
       volumes:
@@ -93,9 +91,6 @@ spec:
             medium: Memory
             sizeLimit: 64Mi
         - name: eap-log
-          emptyDir:
-            sizeLimit: 128Mi
-        - name: eap-data
           emptyDir:
             sizeLimit: 128Mi
         - name: eap-history
