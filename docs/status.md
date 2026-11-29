@@ -1,4 +1,4 @@
-# Status Homelab + Demo — Stand 28.11.2026 abends
+# Status Homelab + Demo — Stand 29.11.2026 morgens
 
 Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 `docs/lenovo-e470-rhel-bringup.md` und `docs/oss-redhat-mapping.md`.
@@ -18,6 +18,9 @@ Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 - [x] Doku gepusht, Secret-Checks bestanden, Developer-Sub (gratis) geklärt
 - [x] Dell-VM 246 (`microshift-dell`, `.37`): RHEL 9.9, MicroShift 4.22 Ready, App deployed+verifiziert
 - [x] Demo per SSH-Tunnel im Browser vergleichbar (8080 staging / 8081 prod / 8082 dell)
+- [x] Dell apt: Enterprise-Repo deaktiviert (Backup unter /root), no-subscription grün
+- [x] Quay-VM 247 (`lfst-quay`, `.30`): Quay v3.12.5 per Quadlet, API 200, rebootfest
+- [x] CI-Push grün: build-eap.yml pusht sha-* + ci nach Quay (Secrets LFST_REGISTRY_* gesetzt)
 
 ## Offen (TODO)
 
