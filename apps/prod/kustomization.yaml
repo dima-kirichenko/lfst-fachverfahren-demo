@@ -25,3 +25,8 @@ patches:
           spec:
             imagePullSecrets:
               - name: quay-lfst
+            containers:
+              - name: eap-app
+                # Auch Prod zieht beim Rollout garantiert frisch (gepinnte
+                # Tags aendern sich pro Freigabe, kein Cache-Risiko).
+                imagePullPolicy: Always

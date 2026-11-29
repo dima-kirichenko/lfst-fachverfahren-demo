@@ -24,3 +24,8 @@ patches:
           spec:
             imagePullSecrets:
               - name: quay-lfst
+            containers:
+              - name: eap-app
+                # Staging folgt dem beweglichen ci-Tag: ohne Always wuerde
+                # Kubelet das gecachte (alte) Image weiterverwenden.
+                imagePullPolicy: Always
