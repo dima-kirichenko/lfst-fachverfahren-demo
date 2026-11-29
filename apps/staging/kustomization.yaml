@@ -40,5 +40,3 @@ patches:
       data:
         # Umgebung unterscheidet sich per Config, nicht per Artefakt.
         APP_ENV: "staging"
-        # Demo-Version für den CI/CD-Probelauf (Prod bleibt 1.0.0).
-        APP_VERSION: "1.1.0-rc1"

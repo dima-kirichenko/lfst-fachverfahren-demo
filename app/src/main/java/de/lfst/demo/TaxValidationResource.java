@@ -34,7 +34,7 @@ public class TaxValidationResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response getServiceInfo() {
         String tariffYear = System.getenv().getOrDefault("APP_TARIFF_YEAR", "2026");
-        String appVersion = System.getenv().getOrDefault("APP_VERSION", "1.1.0-rc1");
+        String appVersion = System.getenv().getOrDefault("APP_VERSION", "1.0.0");
         String environment = System.getenv().getOrDefault("APP_ENV", "production-rechenzentrum");
         String maintenanceMode = System.getenv().getOrDefault("MAINTENANCE_MODE", "false");
 
