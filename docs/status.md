@@ -17,7 +17,10 @@ Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 - [x] Repo-Backport: EAP-Pfade, eigene SA, SCC-RoleBinding (committet)
 - [x] Doku gepusht, Secret-Checks bestanden, Developer-Sub (gratis) geklärt
 - [x] Dell-VM 246 (`microshift-dell`, `.37`): RHEL 9.9, MicroShift 4.22 Ready, App deployed+verifiziert
-- [x] Demo per SSH-Tunnel im Browser vergleichbar (8080 staging / 8081 prod / 8082 dell)
+- [x] Demo per SSH-Tunnel im Browser vergleichbar (8080 staging / 8081 prod / 8082 dell) — ABGELOEST: Route + Port-Forward, Tunnel aus dem Leitfaden gestrichen
+- [x] Flux-Bootstrap Dell-Staging + Prod-Lenovo (je 6 Controller unter nonroot-v2), App-Sync beidseitig Ready
+- [x] WAR-Bake ins Image (Embedded-Server-Deploy, Scanner aus) — kein Hand-Deploy mehr
+- [x] `environment` pro Umgebung (APP_ENV staging vs. production-rechenzentrum, per Overlay-Config)
 - [x] Dell apt: Enterprise-Repo deaktiviert (Backup unter /root), no-subscription grün
 - [x] Quay-VM 247 (`lfst-quay`, `.30`): Quay v3.12.5 per Quadlet, API 200, rebootfest
 - [x] CI-Push grün: build-eap.yml pusht sha-* + ci nach Quay (Secrets LFST_REGISTRY_* gesetzt)
@@ -31,13 +34,10 @@ Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 
 ## Offen (TODO)
 
-- [ ] Flux-Bootstrap auf Staging (Token liegt? -> fragen) + erste Kustomization
-- [ ] WAR-Bake ins Image (Scanner bleibt aus, Hand-Deploy pro Pod nötig)
-- [ ] Ingress (Traefik, Staging) + Route (MicroShift) statt Tunnel
-- [ ] Secrets-Management klaeren (Sealed/External, sobald nötig)
+- [ ] Secrets-Management klaeren (Sealed/External, sobald nötig — aktuell: Cluster-Secrets ausserhalb von Git, Robot-Token per Quay-UI rotierbar)
+- [ ] Image-Automation verdrahten (Controller installiert, `ci`-Rollover derzeit per `rollout restart`)
 - [ ] Dell als 2. k3s-Node (nach Interview) — STATTDESSEN GETAN: MicroShift-VM 246 als Prod-Parität (geplant war k3s-Node, MicroShift gibt echte Vergleichbarkeit)
 - [ ] OCI/ARM-Status klaeren (Stretch-Goal)
-- [ ] `environment`-Label pro Umgebung differenzieren (Kustomize-Overlay)
 
 ## Naechste Schritte (So 29.11. Prep-Tag / Mo 30.11. 08:00 Interview)
 
