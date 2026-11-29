@@ -1,6 +1,7 @@
 package de.lfst.demo;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.ws.rs.GET;
@@ -10,13 +11,23 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.time.Instant;
-import java.util.regex.Pattern;
 
 @Path("/")
 @ApplicationScoped
 public class TaxValidationResource {
 
-    private static final Pattern BAVARIAN_TAX_ID_PATTERN = Pattern.compile("^9[0-9]{10}$");
+    private final TaxNumberValidator validator;
+
+    /** CDI-Konstruktor. */
+    @Inject
+    public TaxValidationResource(TaxNumberValidator validator) {
+        this.validator = validator;
+    }
+
+    /** No-args fuer den Container (Proxy-Erzeugung). */
+    protected TaxValidationResource() {
+        this.validator = new TaxNumberValidator();
+    }
 
     @GET
     @Path("/info")
@@ -52,8 +63,8 @@ public class TaxValidationResource {
             return Response.status(Response.Status.SERVICE_UNAVAILABLE).entity(maintenance).build();
         }
 
-        String candidate = (taxNumber == null) ? "" : taxNumber.trim();
-        boolean valid = BAVARIAN_TAX_ID_PATTERN.matcher(candidate).matches();
+        String candidate = validator.normalize(taxNumber);
+        boolean valid = validator.isValidFormat(candidate);
 
         JsonObject result = Json.createObjectBuilder()
                 .add("steuernummer", candidate)

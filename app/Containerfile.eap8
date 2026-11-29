@@ -13,7 +13,7 @@ WORKDIR /build
 COPY pom.xml .
 RUN mvn dependency:go-offline -B
 COPY src ./src
-RUN mvn -Peap clean package -DskipTests -B
+RUN mvn -Peap clean package -B
 # Diagnose: Wo liegt der provisionierte Server? (steht im Build-Log)
 RUN echo "=== EAP PROVISIONING RESULT ===" && ls -la /build/target/ && test -d /build/target/server && echo "SERVER DIR OK: /build/target/server"
 

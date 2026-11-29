@@ -15,6 +15,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <jakarta.ee.version>10.0.0</jakarta.ee.version>
         <microprofile.health.version>4.0.1</microprofile.health.version>
+        <junit.version>5.11.4</junit.version>
     </properties>
 
     <dependencies>
@@ -29,6 +30,14 @@
             <artifactId>microprofile-health-api</artifactId>
             <version>${microprofile.health.version}</version>
             <scope>provided</scope>
+        </dependency>
+        <!-- Unit-Tests (JUnit 5): laufen in der Maven-Testphase, der
+             CI-Build schlaegt bei Rot fehl, bevor ein Image entsteht. -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -50,6 +59,11 @@
                 <configuration>
                     <failOnMissingWebXml>false</failOnMissingWebXml>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
             </plugin>
         </plugins>
     </build>
