@@ -29,3 +29,14 @@ patches:
                 # Staging folgt dem beweglichen ci-Tag: ohne Always wuerde
                 # Kubelet das gecachte (alte) Image weiterverwenden.
                 imagePullPolicy: Always
+  - target:
+      kind: ConfigMap
+      name: steuer-pruefdienst-config
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: steuer-pruefdienst-config
+      data:
+        # Umgebung unterscheidet sich per Config, nicht per Artefakt.
+        APP_ENV: "staging"
