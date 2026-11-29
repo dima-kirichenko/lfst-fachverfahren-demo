@@ -37,6 +37,15 @@ COPY --chown=10001:0 hardening/harden-standalone.cli /opt/eap/bin/harden-standal
 RUN /opt/eap/bin/jboss-cli.sh --file=/opt/eap/bin/harden-standalone.cli && \
     rm -f /opt/eap/bin/harden-standalone.cli
 
+# WAR aus dem Builder uebernehmen und per Embedded-Server deployen
+# (registriert in standalone.xml, Scanner bleibt aus).
+COPY --from=builder --chown=10001:0 /build/target/ROOT.war /tmp/ROOT.war
+COPY --chown=10001:0 hardening/deploy-war.cli /opt/eap/bin/deploy-war.cli
+RUN /opt/eap/bin/jboss-cli.sh --file=/opt/eap/bin/deploy-war.cli && \
+    rm -f /opt/eap/bin/deploy-war.cli /tmp/ROOT.war && \
+    rm -rf /opt/eap/standalone/configuration/standalone_xml_history && \
+    chmod -R g=u /opt/eap/standalone
+
 USER 10001:0
 
 EXPOSE 8080 9990

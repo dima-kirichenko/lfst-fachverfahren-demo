@@ -1,0 +1,7 @@
+# WAR zur Build-Zeit per Embedded-Server deployen (immutable Artifact).
+# Der Deployment-Scanner bleibt AUS (siehe harden-standalone.cli): Die WAR
+# wird in standalone.xml + Content-Repo registriert und startet mit dem
+# Server — kein Hand-Deploy pro Pod mehr noetig.
+embed-server --server-config=standalone.xml --std-out=echo
+deploy /tmp/ROOT.war --name=ROOT.war --runtime-name=ROOT.war
+stop-embedded-server
