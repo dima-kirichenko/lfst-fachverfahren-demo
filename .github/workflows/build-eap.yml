@@ -21,8 +21,8 @@ jobs:
           sudo mkdir -p /etc/containers/registries.conf.d
           printf '%s\n' \
             '[[registry]]' \
-            'prefix = "192.168.178.29:5000"' \
-            'location = "192.168.178.29:5000"' \
+            'prefix = "${{ secrets.LFST_REGISTRY_URL }}"' \
+            'location = "${{ secrets.LFST_REGISTRY_URL }}"' \
             'insecure = true' \
             | sudo tee /etc/containers/registries.conf.d/99-lfst.conf > /dev/null
 
