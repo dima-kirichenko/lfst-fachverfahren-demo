@@ -27,18 +27,19 @@ Der Betrieb erfolgt strikt getrennt nach einer zweistufigen Topologie (Staging u
 
 ### Schichtentrennung
 - **Betriebssystemschicht:** Gehärtetes Linux-System, verwaltet durch die Ansible-Rolle `linux_hardening`.
-- **Orchestrierungsschicht:** Staging: leichtgewichtiges Kubernetes (k3s). Produktion: MicroShift 4.22 mit SCC `nonroot-v2` (dazugehöriges RoleBinding in `k8s/rbac.yaml`).
+- **Orchestrierungsschicht:** Staging: MicroShift-VM auf Proxmox (Flux-GitOps, folgt `ci`-Tag). Produktion: MicroShift 4.22 auf RHEL 9 mit SCC `nonroot-v2` (RoleBindings in `k8s/rbac.yaml`; k3s nur noch Legacy/manell).
 - **Laufzeitschicht (Applikationsserver):** Gehärtetes Red Hat JBoss EAP 8 (Jakarta EE 10) mit strikter Trennung zwischen Anwendungsport (`8080`) und internem Managementport bzw. Metrikport (`9990`).
+- **Registry:** Selbst gehostetes Quay (VM `lfst-quay`, `.30:8080`), privates Repo `lfst/steuer-pruefdienst`, Robot-Account mit Write-Recht; Pull-Secrets pro Cluster (`quay-lfst`, ausserhalb von Git verwaltet).
 
 ---
 
 ## 3. Standardisierte Bereitstellung und Änderungsmanagement (Release-Management)
 
-Manuelle Eingriffe auf den Produktivsystemen per interaktiver SSH-Sitzung sind im Regelbetrieb ausgeschlossen. Jede Änderung durchläuft einen automatisierten Prozess: Build per `.github/workflows/build-eap.yml` (Runner), Transfer per Image-Import auf beide Cluster, Rollout mit Health-Gates (Flux-GitOps als nächster Schritt, derzeit manuell getriggert):
+Manuelle Eingriffe auf den Produktivsystemen per interaktiver SSH-Sitzung sind im Regelbetrieb ausgeschlossen. Jede Änderung durchläuft einen automatisierten Prozess: Build + Unit-Tests per `.github/workflows/build-eap.yml` (Runner), Push mit immutable Tags (`sha-*` + `ci`) nach Quay, GitOps-Sync per Flux (Staging automatisch, Prod nur nach Freigabe per gepinntem `sha`-Tag):
 
 1. **Vorabprüfung und Paketerstellung:**
-   - Kompilierung der Jakarta-EE-Anwendung über Maven.
-   - Erstellung des Container-Images nach dem Prinzip der minimalen Angriffsfläche (Multi-Stage Build) und Ausführung des JBoss-CLI-Härtungsskripts `app/hardening/harden-standalone.cli` zur Build-Zeit.
+   - Kompilierung der Jakarta-EE-Anwendung über Maven **inkl. Unit-Tests (JUnit 5, Surefire)** — bei Rot stirbt der Build, bevor ein Image entsteht.
+   - Erstellung des Container-Images nach dem Prinzip der minimalen Angriffsfläche (Multi-Stage Build), Ausführung des JBoss-CLI-Härtungsskripts `app/hardening/harden-standalone.cli` **und Build-Zeit-Deploy der WAR** (`app/hardening/deploy-war.cli`, Embedded-Server — Scanner bleibt aus, kein Hand-Deploy pro Pod).
 2. **Konfigurationsinjektion:**
    - Umgebungsspezifische Parameter (z. B. das aktive Veranlagungsjahr `APP_TARIFF_YEAR` oder Wartungsfenster-Kennungen) werden ausschließlich über `k8s/configmap.yaml` und `k8s/secret.yaml` eingebunden. Das Container-Image selbst bleibt über alle Umgebungen hinweg unverändert (Immutable Artifact).
 3. **Unterbrechungsfreier Rollout (Zero-Downtime Rolling Update):**

@@ -176,3 +176,31 @@ Echte Werte: gitignorierte lokale Dateien + Kickstart unter `/tmp` (nicht im Rep
    kommt aus dem Portal per Hand), Firewall-Regeln, `oc`-Check.
 5. k3s-Manifeste ans EAP-Image angleichen (Backport der Cluster-Patches).
 6. Portal-Inventar auf `lenovo-e470` prüfen.
+
+## Flux-GitOps auf beiden MicroShifts (29.11.)
+
+- **Kubeconfigs:** MicroShift-`kubeconfig` (localhost) ist von aussen nutzlos (TLS-Hostname).
+  Die host-spezifischen Dateien (`/var/lib/microshift/resources/kubeadmin/<hostname>`)
+  enthalten die richtige externe CA — per scp nach `~/.kube/config.d/` geholt.
+  Zusaetzlich Port `6443/tcp` in `firewalld` beider Nodes geoeffnet (war der
+  eigentliche Grund fuer „no route to host", nicht das Netz).
+- **Insecure Registry:** Quay (`.30:8080`, HTTP) braucht pro Node
+  `/etc/containers/registries.conf.d/99-lfst-quay.conf` + `systemctl restart crio`.
+  Erreichbarkeit bewiesen per `crictl pull` (erwarteter `unauthorized`-Fehler =
+ Repo ist privat, Netz und TLS stimmen).
+- **SCC-Befund (MicroShift 4.22.20):** Flux-Controller (fsGroup 1337) werden von
+  **keiner** `anyuid`-Bindung zugelassen — weder ClusterRoleBinding noch
+  RoleBinding noch `oc adm policy add-scc-to-user` zeigen Wirkung (kein Fehler,
+  keine Pods; `auth can-i` sagt gleichzeitig `yes`). Alle sechs Controller
+  laufen stattdessen unter **`nonroot-v2`** (eine RoleBinding in `flux-system`,
+  Spec erfuellt die SCC ohne Ausnahme). Helm-/Kustomize-Controller starteten
+  schon vor dem Binding — Ursache dafuer ungeklaert, dokumentiert als
+  Known-Unknown, kein Schoenreden.
+- **Abkuerzung Prod:** Namespace + 6 ServiceAccounts + RoleBinding **vor** dem
+  Bootstrap angelegt → Lenovo-Bootstrap beim 1. Versuch gruen (Dell brauchte
+  zwei Anlaeufe + Restarts).
+- **Promotion-Modell:** `apps/staging` folgt `ci` (mit `imagePullPolicy: Always`,
+  sonst zieht Kubelet das gecachte Image), `apps/prod` pinnt `sha-*`.
+  Staging-Rollout braucht nach `ci`-Push einen `rollout restart` (Tag-String
+  unveraendert) — Dauerloesung waere Image-Automation (Controller installiert,
+  noch nicht verdrahtet).

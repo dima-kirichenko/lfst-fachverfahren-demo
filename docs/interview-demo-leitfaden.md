@@ -2,7 +2,7 @@
 
 **Termin:** 30.11.2026, 08:00 Uhr (Online-Vorstellungsgespräch)  
 **Stelle:** IT-Mitarbeiter im Fachverfahrensbetrieb Steuer - ID 244 (Bayerisches Landesamt für Steuern, Nürnberg)  
-**Zweck:** Praxisnachweis für **JBoss/EAP-Anwendungssicherheit**, **Containerbetrieb unter OpenShift/Kubernetes** und **Monitoring der Betriebsbereitschaft** — gezeigt an zwei bewusst getrennten Varianten: **OSS-Track** (WildFly, lokal per Compose) und **Red-Hat-Track** (JBoss EAP 8, k3s-Staging + MicroShift-Prod).
+**Zweck:** Praxisnachweis für **Build-/Test-/Deployment-Automatisierung (CI/CD)**, **JBoss/EAP-Anwendungssicherheit**, **Containerbetrieb unter OpenShift/Kubernetes** und **Monitoring der Betriebsbereitschaft** — gezeigt an zwei bewusst getrennten Varianten: **OSS-Track** (WildFly, lokal per Compose) und **Red-Hat-Track** (JBoss EAP 8, Quay-Registry + Flux-GitOps auf MicroShift-Staging und -Prod).
 
 ---
 
@@ -10,28 +10,35 @@
 
 | | OSS-Track | Red-Hat-Track |
 |---|---|---|
-| Image | WildFly 31 (`app/Containerfile`, Tag `:oss`) | JBoss EAP 8 (`app/Containerfile.eap8`, Tag `:1.0.0`) |
-| Laufzeit | lokal per `docker-compose.demo.yml` | k3s Staging `.27` + MicroShift Lenovo `.31` |
-| Härtung | dasselbe Skript (`app/hardening/harden-standalone.cli`) | dasselbe Skript |
-| Zweck | schnelle lokale Offline-Builds, Upstream-Vergleich | das, was im Cluster läuft (= Demo) |
+| Image | WildFly 31 (`app/Containerfile`, Tag `:oss`) | JBoss EAP 8 (`app/Containerfile.eap8`, immutable Tags `sha-*` + `ci` in Quay `.30:8080`) |
+| Laufzeit | lokal per `docker-compose.demo.yml` | MicroShift Dell-VM `.37` = Staging (Flux, folgt `ci`) + MicroShift Lenovo `.31` = Prod (Flux, gepinnter `sha-*`-Tag); k3s `.27` nur noch Legacy/manell |
+| Härtung | dasselbe Skript (`app/hardening/harden-standalone.cli`) | dasselbe Skript + WAR-Bake per Embedded-Server (`deploy-war.cli`, Scanner bleibt aus) |
+| Tests | — | JUnit 5 (`TaxNumberValidatorTest`, 12 Fälle) — Build wird bei Rot rot, bevor ein Image entsteht |
+| Zweck | schnelle lokale Offline-Builds, Upstream-Vergleich | das, was im Cluster läuft (= Demo): ein Push, null Handgriffe bis Staging |
 
-Satz dazu: *„WildFly ist der Upstream, aus dem Red Hat EAP baut — ich fahre beide, damit ich Unterschiede sehe. Im Cluster läuft überall dasselbe EAP-Artefakt, Staging wie Prod."*
+Satz dazu: *„WildFly ist der Upstream, aus dem Red Hat EAP baut — ich fahre beide, damit ich Unterschiede sehe. Im Cluster läuft überall dasselbe EAP-Artefakt: Staging folgt dem `ci`-Tag automatisch, Prod nur nach Freigabe per gepinntem Digest-Tag."*
 
 ## 1. Vorbereitung 15 Minuten vor Gesprächsbeginn (07:45 Uhr)
 
-Tunnel aufmachen (demo-stabil, nur localhost):
+Keine Tunnel mehr nötig — `kubectl` spricht direkt mit allen drei Clustern
+(Kubeconfigs unter `~/.kube/config.d/`, 6443 in den Host-Firewalls offen):
 
 ```nu
-ssh -f -N -L 8080:10.43.57.39:8080 opsadmin@192.168.178.27
-ssh -f -N -L 8081:10.43.61.74:8080 root@192.168.178.31
+# Gesundheit aller Cluster (je <5s erwartet)
+kubectl --kubeconfig ~/.kube/config.d/microshift-dell.yaml get nodes
+kubectl --kubeconfig ~/.kube/config.d/microshift-lenovo.yaml get nodes
+kubectl --kubeconfig ~/.kube/config.d/k3s-staging.yaml get nodes
+# Flux-Sync (beide müssen True zeigen)
+nix run nixpkgs#fluxcd -- get kustomizations --kubeconfig ~/.kube/config.d/microshift-dell.yaml
 ```
 
 Vier Browser-Tabs in genau dieser Reihenfolge:
 
 1. **Tab 1 (Architektur & Konzepte):** `README.md` + `docs/betriebskonzept.md`.
-2. **Tab 2 (Anwendungssicherheit EAP & Kubernetes):** `app/hardening/harden-standalone.cli` + `k8s/deployment.yaml` + `k8s/rbac.yaml`.
-3. **Tab 3 (Live-Endpunkte):** `http://localhost:8080/api/info` (Staging, k3s) + `http://localhost:8081/api/info` (Prod, MicroShift).
-4. **Tab 4 (Monitoring):** `ops/monitoring/alerts.yml` + live `/health/ready` (z. B. `http://localhost:8080` braucht Management-Port — per SSH-Tunnel auf 9990 oder `kubectl exec`-curl; ersatzweise Alert-Regeln zeigen).
+2. **Tab 2 (CI/CD-Kette):** GitHub Actions (grüner `build-eap.yml`-Lauf) + Quay-Tags (`lfst/steuer-pruefdienst`) + `flux get kustomizations`.
+3. **Tab 3 (Live-Endpunkte):** Port-Forwards bereitlegen —
+   `kubectl port-forward svc/steuer-pruefdienst 18080:8080` (Dell) bzw. `:18081` (Lenovo) — dann `http://localhost:18080/api/info`.
+4. **Tab 4 (Monitoring):** `ops/monitoring/alerts.yml` + live `/health/ready` über denselben Port-Forward auf 9990.
 
 Prüfung: Beide `/api/info` antworten `tariffYear: "2026"`, Runtime „Red Hat JBoss EAP 8.0".
 
@@ -56,17 +63,16 @@ Prüfung: Beide `/api/info` antworten `tariffYear: "2026"`, Runtime „Red Hat J
   - *„Im Cluster: Non-Root UID 10001, eigene ServiceAccount, OpenShift-SCC nonroot-v2 per RoleBinding, alle Capabilities entzogen. Eine ehrliche Ausnahme dokumentiere ich auch: Das Root-Dateisystem ist beschreibbar, weil EAP seine History persistiert — dafür liegt ein eigenes History-Volume daneben."*
   - *„Gelernt habe ich dabei: `anyuid` plus `seccompProfile` beißt sich (Red-Hat-KB), `nonroot-v2` passt exakt zu unserer Spec."*
 
-### Minute 2:15 - 3:30 | Tab 3: Unterbrechungsfreies Release (Anforderungen 1, 2, 6)
+### Minute 2:15 - 3:30 | Tab 2+3: CI/CD live (Anforderungen 1, 2, 6)
 
-- **Zeigen:** Beide `/api/info`-Tabs (2026), dann live:
-  ```sh
-  kubectl -n fachverfahren-steuer set env deployment/steuer-pruefdienst APP_TARIFF_YEAR=2027
-  kubectl -n fachverfahren-steuer rollout status deployment/steuer-pruefdienst
-  ```
-  Danach beide Tabs neu laden (Staging zuerst umstellen, Prod folgt — oder umgekehrt, Reihenfolge ansagen).
+- **Zeigen:** Mini-Change (z. B. `version` in `TaxValidationResource`), `git push` — dann der Reihe nach:
+  1. Actions-Lauf live (Build → `Tests run: 12` → Push `sha-*` + `ci` nach Quay),
+  2. `flux get kustomizations` (Staging synct automatisch),
+  3. neue Pods + `curl /api/info` mit neuem Wert.
 - **Sagen:**
-  - *„Steuerjahrwechsel ohne Stillstand: Env ändern, Rolling Update, Kubernetes schaltet erst um, wenn `/health/ready` grün ist."*
-  - *„Danach prüft `verify-readiness.sh` den Endpunkt fachlich — schlägt er fehl, geht's per `rollout undo` zurück."*
+  - *„Ein Push, null Handgriffe bis Staging: Build, zwölf Unit-Tests, Härtungs-Check, Push mit immutable Tags, Flux-Rollout mit Health-Gates."*
+  - *„Prod folgt nicht automatisch, sondern nur nach Freigabe — ich pinne den getesteten `sha`-Tag, committe, Flux synct. Selber Digest überall."*
+  - *„Die Test-Stufe ist ehrlich: Domain-Logik unit-getestet, Endpoint-Verhalten via Deployment-Verifikation. Reine Container-Tests ohne echten Server wären der nächste Ausbau."*
 
 ### Minute 3:30 - 5:00 | Tab 4: Monitoring (Anforderungen 3, 5, 6)
 
@@ -77,7 +83,7 @@ Prüfung: Beide `/api/info` antworten `tariffYear: "2026"`, Runtime „Red Hat J
 
 ## 4. Rückfallplan (kein Screen-Sharing)
 
-> *„Kein Problem, in drei Sätzen: Ich habe ein Steuer-Fachverfahren als EAP-Container gebaut — Härtung per JBoss-CLI zur Build-Zeit, Non-Root mit OpenShift-SCC. Dasselbe Image läuft auf k3s-Staging und MicroShift-Prod, nachweislich identisch per API-Antwort. Releases laufen per Rolling Update mit Health-Gates und fachlichem Readiness-Check, daneben eine WildFly-OSS-Variante für den Upstream-Vergleich."*
+> *„Kein Problem, in drei Sätzen: Ein Steuer-Fachverfahren als EAP-Container — Build, zwölf Unit-Tests und Härtung laufen in GitHub Actions, das Image landet mit immutable Tags in meiner eigenen Quay-Registry, Flux rollt Staging automatisch aus und Prod nur nach Freigabe. Non-Root mit OpenShift-SCC, dasselbe Artefakt überall, daneben eine WildFly-OSS-Variante für den Upstream-Vergleich."*
 
 ## 5. Spickzettel für Nachfragen
 
@@ -91,3 +97,9 @@ Prüfung: Beide `/api/info` antworten `tariffYear: "2026"`, Runtime „Red Hat J
   - *„Live (`/health/live`): Prozess hängt? → Neustart. Ready (`/health/ready`): Fachverfahren geladen? → sonst raus aus dem Loadbalancer, ohne Kill."*
 - **„Warum Gruppe 0 bei Non-Root?"**
   - *„OpenShift-Standard: beliebige UID, immer Gruppe 0. Verzeichnisse gruppen-schreibbar → läuft überall."*
+- **„Flux-Controller unter anyuid?"**
+  - *„Nein — bewusst nicht. Auf MicroShift 4.22 wird eine `anyuid`-Bindung für diese Controller still ignoriert (kein Fehler, keine Wirkung, verifiziert). Alle sechs laufen unter `nonroot-v2` per RoleBinding — passt exakt zu ihrer Spec und ist das kleinere Privileg."*
+- **„WAR zur Build-Zeit statt Scanner?"**
+  - *„Der Scanner bleibt aus (Angriffsfläche). Die WAR wird per Embedded-Server deployt und landet in `standalone.xml` — immutable Artifact. Gelernt: kein `emptyDir` auf `standalone/data` legen, das verdeckt das Content-Repo und der Boot stirbt."*
+- **„Refactoring hat das Deployment gekillt?"**
+  - *„Ja — `protected`-Konstruktor, RESTEasy erzeugt die Resource selbst und braucht `public`. Die Pipeline hat es gefangen: Tests grün, aber Boot-Fehler im Cluster. Fix ein Wort, Lehre: Domain-Logik testen reicht nicht, der Boot gehört zur Verifikation."*
