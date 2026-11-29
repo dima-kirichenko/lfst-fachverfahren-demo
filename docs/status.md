@@ -24,6 +24,8 @@ Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 - [x] Flux auf Dell-Staging: Bootstrap grün, alle 6 Controller unter nonroot-v2, App-Sync `steuer-pruefdienst` Ready
 - [x] Flux auf Lenovo-Prod: Bootstrap beim 1. Versuch grün (Binding vorab angelegt), alle 6 Controller Running, Prod-Promotion per gepinntem sha-Tag, beide Pods WAR OK + `/api/info` verifiziert
 - [x] RESTEASY003190 geheilt: public No-Args-Konstruktor (JAX-RS erzeugt Resource selbst) — Dell + Prod laufen mit refactortem Code, `/api/validate` live verifiziert
+- [x] Prod-Route mit eigenem Hostnamen (`steuer-pruefdienst-prod...`, Staging/Prod-URLs trennbar)
+- [x] Config-Wahrheit: Staging meldet `environment: staging` (Overlay-Patch auf ConfigMap), Prod `production-rechenzentrum` — Umgebung per Config, nicht per Artefakt
 - [x] WAR-Bake ins Image (Embedded-Server-Deploy zur Build-Zeit, Scanner aus): frische Pods antworten ohne Hand-Deploy (`/api/info` tariffYear 2026, EAP 8.0) — eap-data-Volume entfernt (verdeckte Content-Repo), imagePullPolicy Always für beweglichen ci-Tag
 - [x] Unit-Tests (JUnit 5, 12 Fälle, 0 Fehler): TaxNumberValidator extrahiert, `skipTests` raus — Build wird bei Rot rot, bevor ein Image entsteht
 
