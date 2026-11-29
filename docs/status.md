@@ -21,7 +21,8 @@ Lebendige Datei: bei jedem Meilenstein aktualisieren. Details in
 - [x] Dell apt: Enterprise-Repo deaktiviert (Backup unter /root), no-subscription grün
 - [x] Quay-VM 247 (`lfst-quay`, `.30`): Quay v3.12.5 per Quadlet, API 200, rebootfest
 - [x] CI-Push grün: build-eap.yml pusht sha-* + ci nach Quay (Secrets LFST_REGISTRY_* gesetzt)
-- [x] Flux auf Dell-Staging: Bootstrap grün, alle 6 Controller unter nonroot-v2 (anyuid wird ignoriert — Doku folgt), App-Sync `steuer-pruefdienst` Ready, Quay-Image `ci` läuft, WAR per jboss-cli deployt (`/api/info` tariffYear 2026, EAP 8.0)
+- [x] Flux auf Dell-Staging: Bootstrap grün, alle 6 Controller unter nonroot-v2 (anyuid wird ignoriert — Doku folgt), App-Sync `steuer-pruefdienst` Ready, Quay-Image `ci` läuft
+- [x] WAR-Bake ins Image (Embedded-Server-Deploy zur Build-Zeit, Scanner aus): frische Pods antworten ohne Hand-Deploy (`/api/info` tariffYear 2026, EAP 8.0) — eap-data-Volume entfernt (verdeckte Content-Repo), imagePullPolicy Always für beweglichen ci-Tag
 
 ## Offen (TODO)
 
