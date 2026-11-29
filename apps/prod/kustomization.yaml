@@ -30,3 +30,15 @@ patches:
                 # Auch Prod zieht beim Rollout garantiert frisch (gepinnte
                 # Tags aendern sich pro Freigabe, kein Cache-Risiko).
                 imagePullPolicy: Always
+  - target:
+      kind: Route
+      name: steuer-pruefdienst
+    patch: |-
+      apiVersion: route.openshift.io/v1
+      kind: Route
+      metadata:
+        name: steuer-pruefdienst
+      spec:
+        # Eigener Prod-Hostname: Staging (.37) und Prod (.31) brauchen
+        # unterscheidbare URLs (kein Hostname kann auf zwei IPs zeigen).
+        host: steuer-pruefdienst-prod.apps.example.com
