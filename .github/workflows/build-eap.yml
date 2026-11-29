@@ -51,7 +51,8 @@ jobs:
           SHA="${{ github.sha }}"
           podman tag localhost/lfst-steuer-pruefdienst-eap8:ci "$IMAGE:sha-${SHA}"
           podman tag localhost/lfst-steuer-pruefdienst-eap8:ci "$IMAGE:ci"
-          podman push --all-tags "$IMAGE"
+          podman push "$IMAGE:sha-${SHA}"
+          podman push "$IMAGE:ci"
           echo "Pushed $IMAGE:sha-${SHA} and $IMAGE:ci"
 
       - name: Logout from registries
