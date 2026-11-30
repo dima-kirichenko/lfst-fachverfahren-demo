@@ -75,7 +75,10 @@ Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox
 - `app/` - Jakarta-EE-10-Fachanwendung (`steuer-pruefdienst`), JBoss-CLI-Härtungsskript und OpenShift-kompatibles `Containerfile`
 - `infra/tofu/` - OpenTofu-Definitionen für den Oracle Cloud ARM Rechenzentrumsknoten und die Proxmox-Staging-VM
 - `infra/ansible/` - Ansible-Playbooks und Rollen zur Linux-Basishärtung und Laufzeitkonfiguration
-- `k8s/` - Kubernetes-Manifeste (Namespace, ConfigMap, Secret-Vorlage, ServiceAccount, SCC-RoleBinding, Deployment, Service, Route, NetworkPolicy)
+- `k8s/` - Kubernetes-Basis-Manifeste (Namespace, ConfigMap, ServiceAccount, SCC-RoleBinding, Deployment, Service, Route, NetworkPolicy) — umgebungsneutral, wird per Overlay spezialisiert
+- `apps/staging/` + `apps/prod/` - Kustomize-Overlays pro Umgebung: Staging folgt dem beweglichen `ci`-Tag (`imagePullPolicy: Always`, eigene `APP_ENV`), Prod pinnt freigegebene `sha-*`-Tags und setzt den eigenen Routen-Hostnamen — Promotion = eine Zeile + Push
+- `clusters/staging/` + `clusters/prod/` - Flux-GitOps-Anker je Cluster (`flux-system` + App-Kustomization, per `flux bootstrap` verwaltet)
+- `.github/workflows/build-eap.yml` - CI: Build + 12 Unit-Tests + Härtung + WAR-Bake, Push immutable Tags nach Quay
 - `docs/` - Betriebskonzept, Sicherheitskonzept, Interview-Leitfaden, Lenovo-Bringup, OSS↔Red-Hat-Mapping, Statusboard
 - `ops/monitoring/` - Prometheus-Konfiguration, Alert-Regeln und Grafana-Dashboard für die Betriebsbereitschaft
 - `ops/scripts/` - Skript zur automatisierten Prüfung der Betriebsbereitschaft (`verify-readiness.sh`)
