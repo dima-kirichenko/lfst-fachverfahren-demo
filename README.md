@@ -2,7 +2,7 @@
 
 Dieses Repository demonstriert den automatisierten, gehärteten und überwachten Betrieb einer behördlichen Jakarta-EE-Fachanwendung (`steuer-pruefdienst`) auf **Red Hat JBoss EAP 8** (per Galleon-Feature-Packs auf UBI 9 provisioniert, kein WildFly mehr im laufenden System).
 
-Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox G3 Plus als Staging-System + Self-Hosted CI/CD-Runner, Dell Latitude E5470 als zweiter Node in Vorbereitung) mit einem entkoppelten Zielknoten (**Lenovo ThinkPad E470**: RHEL 9.9 + MicroShift 4.22 als OpenShift-kompatible Produktions-Demo). Oracle Cloud ARM bleibt Stretch-Goal.
+Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox G3 Plus mit Self-Hosted CI/CD-Runner + privater Quay-Registry, Dell Latitude E5470 als MicroShift-Staging-Host) mit einem entkoppelten Zielknoten (**Lenovo ThinkPad E470**: RHEL 9.9 + MicroShift 4.22 als OpenShift-kompatible Produktions-Demo). Oracle Cloud ARM bleibt Stretch-Goal.
 
 ---
 
@@ -10,46 +10,51 @@ Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox
 
 ```text
 +-------------------------------------------------------------------------+
-| Homelab / Staging-Standort (GMKtec NucBox G3 Plus - Proxmox VE)         |
+| Homelab (Proxmox VE 9.3.1)                                              |
 |                                                                         |
-|  +-------------------------------+   +-------------------------------+  |
-|  | VM 245: Self-Hosted Runner    |   | VM 244: Staging & Vorabtest   |  |
-|  | - GitHub Actions Runner       |   | - k3s v1.37 (containerd)      |  |
-|  | - Maven / Podman Image-Builds |   | - JBoss EAP 8 Staging-Instanz  |  |
-|  | - OpenTofu & Ansible Control  |   |   (Image eap8, Tag je Release)  |  |
-|  +---------------+---------------+   +-------------------------------+  |
-|  | Dell E5470 (pve-dell): Proxmox pur, bereit als 2. k3s-Node (offen) |  |
-+------------------|------------------------------------------------------+
-                   |
-                   | Image-Transfer (podman save / scp, TLS via SSH)
-                   v
+|  N150 (GMKtec NucBox G3 Plus, Intel N150)                               |
+|  +-------------------------------+                                      |
+|  | VM 245: Self-Hosted Runner    |                                      |
+|  | - GitHub Actions (Build+Test) |                                      |
+|  +-------------------------------+                                      |
+|  | VM 247: lfst-quay             |                                      |
+|  | - Quay v3.12.5, privates Repo |                                      |
+|  |   lfst/steuer-pruefdienst     |                                      |
+|  +-------------------------------+                                      |
+|  | VM 244: lfst-staging (k3s,    |                                      |
+|  | Legacy, kein Staging mehr)    |                                      |
+|  +-------------------------------+                                      |
+|                                                                         |
+|  Dell E5470 (pve-dell, i5-6300U)                                        |
+|  +-------------------------------+                                      |
+|  | VM 246: microshift-dell       |                                      |
+|  | - RHEL 9.9 + MicroShift 4.22  |                                      |
+|  | - STAGING (Flux folgt ci)     |                                      |
+|  +-------------------------------+                                      |
++----------------------------------+--------------------------------------+
+                                   |
+   CI (Runner): Build + 12 Tests + Haertung + WAR-Bake -> Push
+                                   | sha-*/ci nach Quay; Flux synct beide
+                                   v
 +-------------------------------------------------------------------------+
-| Prod-Demo (Lenovo ThinkPad E470 - RHEL 9.9 + MicroShift 4.22)           |
-|                                                                         |
+| Prod (Lenovo ThinkPad E470 - RHEL 9.9 + MicroShift 4.22)                |
+| - Flux-gepinnt (sha-*), eigene Route, APP_ENV=production-rechenzentrum |
 |  +-------------------------------------------------------------------+  |
-|  | Gehärtetes RHEL 9.9 (Kickstart: deutsches Minimalprofil + SSH)    |  |
-|  | - Registriert (Activation Key), Insights-Client meldet           |  |
-|  | - VG `rhel` mit freiem Platz für MicroShift-LVMS                 |  |
-|  +-------------------------------------------------------------------+  |
-|  | MicroShift (OCP-kompatibel, SCC nonroot-v2, eigene ServiceAccount)|  |
-|  |                                                                   |  |
-|  |  +-------------------------------------------------------------+  |  |
-|  |  | Namespace: fachverfahren-steuer                             |  |  |
-|  |  |                                                             |  |  |
-|  |  |  [Pod: steuer-pruefdienst (JBoss EAP 8.0 / Jakarta EE 10)]  |  |  |
-|  |  |  - Non-Root (UID 10001, dedicated SA, nonroot-v2)          |  |  |
-|  |  |  - Beschreibbares Root nötig (EAP schreibt History)        |  |  |
-|  |  |  - JBoss CLI Härtung (harden-standalone.cli, Scanner aus)  |  |  |
-|  |  |  - Readiness & Liveness Probes (/health/ready, /health/live)|  |  |
-|  |  +------------------------------+------------------------------+  |  |
-|  +---------------------------------|---------------------------------+  |
-|                                    | Scrape (:9990/metrics & :8080)     |
+|  | Namespace: fachverfahren-steuer (gilt staging- wie prod-seitig,|  |
+|  | gleiches Artefakt, Umgebung per Config-Overlay)                 |  |
+|  |  [Pod: steuer-pruefdienst (JBoss EAP 8.0 / Jakarta EE 10)]      |  |
+|  |  - Non-Root (UID 10001, dedicated SA, nonroot-v2)              |  |
+|  |  - Beschreibbares Root nötig (EAP schreibt History)            |  |
+|  |  - JBoss CLI Haertung + WAR-Bake (Scanner aus)                 |  |
+|  |  - Readiness & Liveness Probes (/health/ready, /health/live)   |  |
+|  +----------------------------------+------------------------------+  |
+|                                     | Route (eigener Hostname je Env)  |
 |  +---------------------------------v---------------------------------+  |
 |  | Monitoring (Repo-vorbereitet: Prometheus + Grafana, Rollout offen)|  |
 |  +-------------------------------------------------------------------+  |
 +-------------------------------------------------------------------------+
-| Stretch-Goal: Oracle Cloud ARM (Status ungeklärt), Flux-GitOps auf     |
-| Staging (geplant), Ingress/Route statt SSH-Tunnel (geplant)            |
+| Offen: Oracle Cloud ARM (Stretch-Goal), Secrets-Management (Sealed/    |
+| External), Image-Automation (Controller installiert, Rollover manuell)  |
 +-------------------------------------------------------------------------+
 ```
 
@@ -59,14 +64,14 @@ Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox
 
 | Anforderung aus dem Aufgabengebiet | Technische Umsetzung in diesem Repository |
 |---|---|
-| **1. Bereitstellung von Fachanwendungen auf Basis von Linux-Systemen** | Reproduzierbare Bereitstellung des Jakarta-EE-Fachverfahrens `steuer-pruefdienst` auf gehärtetem Linux mittels Build-Pipeline (`.github/workflows/build-eap.yml`, Runner) plus Image-Transfer und Rollout mit Health-Gates auf beide Cluster (Flux-GitOps als nächster Schritt; `.github/workflows/deploy-fachverfahren.yml` derzeit deaktiviert). |
-| **2. Konfiguration und Einrichtung von VM-Umgebungen und Containerumgebungen** | Deklarative VM-Bereitstellung für Proxmox mittels OpenTofu (`infra/tofu/main.tf`) sowie k3s auf Staging und MicroShift 4.22 auf RHEL 9.9 (Lenovo, Kickstart PXE-Netinstall). |
-| **3. Monitoring und Überwachung der Betriebsbereitschaft der Applikationsserver** | MicroProfile-Health-Checks (`ReadinessHealthCheck.java`), Prometheus-Scraping des WildFly-Management-Endpunkts (`ops/monitoring/prometheus.yml`), Alarmregeln (`ops/monitoring/alerts.yml`) und Grafana-Dashboard (`ops/monitoring/grafana-dashboard-fachverfahren.json`). |
+| **1. Bereitstellung von Fachanwendungen auf Basis von Linux-Systemen** | Reproduzierbare Bereitstellung des Jakarta-EE-Fachverfahrens `steuer-pruefdienst` auf gehärtetem Linux mittels Build-Pipeline (`.github/workflows/build-eap.yml`, Runner) plus Push immutable Tags (`sha-*` + `ci`) nach Quay und GitOps-Rollout mit Health-Gates auf beide Cluster (Flux: Staging folgt `ci`, Prod per `sha`-Pin mit Freigabe; `.github/workflows/deploy-fachverfahren.yml` ist Legacy und manuell deaktiviert). |
+| **2. Konfiguration und Einrichtung von VM-Umgebungen und Containerumgebungen** | Deklarative VM-Bereitstellung für Proxmox mittels OpenTofu (`infra/tofu/main.tf`) sowie MicroShift 4.22 auf RHEL 9.9 (Lenovo Prod + Dell-VM Staging, beide Kickstart PXE-Netinstall). k3s auf VM 244 nur noch Legacy. |
+| **3. Monitoring und Überwachung der Betriebsbereitschaft der Applikationsserver** | MicroProfile-Health-Checks (`ReadinessHealthCheck.java`, live auf `/health/ready` + Metriken auf `/metrics`), Alarmregeln (`ops/monitoring/alerts.yml`) und Grafana-Dashboard (`ops/monitoring/grafana-dashboard-fachverfahren.json`) als versionierte Vorbereitung — kein Scraper ausgerollt, das ist der nächste Schritt. |
 | **4. Implementierung von Anwendungssicherheit auf Containerbasis, JBoss und EAP** | Automatisierte Härtung von JBoss EAP 8 per JBoss-CLI (`app/hardening/harden-standalone.cli`, u. a. Deployment-Scanner aus), Non-Root-Container mit dedizierter ServiceAccount (UID 10001, SCC `nonroot-v2` auf MicroShift), Entzug aller Linux-Capabilities (`k8s/deployment.yaml`, `k8s/rbac.yaml`) und strikte Netzwerksegmentierung (`k8s/networkpolicy.yaml`). Hinweis: Root-Dateisystem bewusst beschreibbar — EAP persistiert `standalone_xml_history` (leeres History-Volume als Kompromiss). |
 | **5. Erstellung von Konzepten zum Betrieb von Fachverfahren im Rechenzentrum** | Vollständiges Betriebskonzept in `docs/betriebskonzept.md` (SLA, Wartungsfenster, Rollback, Wiederanlauf) und Sicherheitskonzept in `docs/sicherheitskonzept.md`. |
 | **6. Mitarbeit in abteilungsübergreifenden Arbeitsgruppen** | Verbindliche Schnittstellenverträge (Health-Probes, Metriken, externe Konfiguration über ConfigMaps/Secrets) zwischen Anwendungsentwicklung, Systembetrieb und Informationssicherheit (siehe `docs/betriebskonzept.md`, Abschnitt 6). |
 | **7. Virtuelle Maschinen (Proxmox / Hypervisor)** | Proxmox-VM-Automation für Staging und Self-Hosted Runner inklusive Snapshot-Konzept vor produktiven Freigaben (`infra/tofu/main.tf`). |
-| **8. Containertechnologie auf Basis von OpenShift / Kubernetes** | Manifeste in `k8s/` (Namespace, ConfigMap, ServiceAccount + SCC-RoleBinding, Deployment, Service, Route, NetworkPolicy) laufen auf k3s (Staging) und MicroShift 4.22 (Prod-Demo, SCC `nonroot-v2`, UID 10001 fest). |
+| **8. Containertechnologie auf Basis von OpenShift / Kubernetes** | Basis-Manifeste in `k8s/` plus Umgebungs-Overlays in `apps/` (`staging` folgt `ci`, `prod` pinnt `sha-*`) laufen auf MicroShift 4.22 (Dell-VM Staging, Lenovo Prod; SCC `nonroot-v2`, UID 10001 fest). k3s nur noch Legacy. |
 
 ---
 
