@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - ../../k8s
+  - route-phone.yaml
 
 # Staging folgt dem beweglichen ci-Tag: jeder Quay-Push wird automatisch ausgerollt.
 images:

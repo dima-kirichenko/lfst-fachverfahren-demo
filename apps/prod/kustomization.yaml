@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - ../../k8s
+  - route-phone.yaml
 
 # Prod ist gepinnt: nur freigegebene immutable Tags (sha-...).
 # Promotion = newTag auf den freigegebenen Digest-Tag setzen, committen, Flux synct.
