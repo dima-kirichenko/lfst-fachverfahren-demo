@@ -12,7 +12,7 @@ groups:
           description: "Die Instanz {{ $labels.instance }} antwortet seit ueber 30 Sekunden nicht auf dem Management-Endpunkt (:9990/metrics)."
 
       - alert: WildFlyJvmHeapUsageHigh
-        expr: (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) > 0.85
+        expr: (base_memory_usedHeap_bytes / base_memory_maxHeap_bytes) > 0.85
         for: 2m
         labels:
           severity: warning
@@ -22,7 +22,7 @@ groups:
           description: "Der JVM-Heap der Instanz {{ $labels.instance }} liegt seit 2 Minuten ueber 85 Prozent."
 
       - alert: FachverfahrenHighErrorRate
-        expr: rate(vendor_undertow_error_count_total[5m]) > 0.5
+        expr: rate(jboss_undertow_error_count_total[5m]) > 0.5
         for: 1m
         labels:
           severity: critical
