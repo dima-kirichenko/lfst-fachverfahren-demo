@@ -25,7 +25,7 @@
       "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
       "targets": [
         {
-          "expr": "100 * (jvm_memory_used_bytes{area=\"heap\"} / jvm_memory_max_bytes{area=\"heap\"})",
+          "expr": "100 * (base_memory_usedHeap_bytes / base_memory_maxHeap_bytes)",
           "legendFormat": "Heap {{instance}}"
         }
       ]
@@ -37,7 +37,7 @@
       "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
       "targets": [
         {
-          "expr": "rate(vendor_undertow_request_count_total[1m])",
+          "expr": "rate(jboss_undertow_request_count_total[1m])",
           "legendFormat": "Requests/s {{instance}}"
         }
       ]
