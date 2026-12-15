@@ -4,6 +4,26 @@ Dieses Repository demonstriert den automatisierten, gehärteten und überwachten
 
 Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox G3 Plus mit Self-Hosted CI/CD-Runner + privater Quay-Registry, Dell Latitude E5470 als MicroShift-Staging-Host) mit einem entkoppelten Zielknoten (**Lenovo ThinkPad E470**: RHEL 9.9 + MicroShift 4.22 als OpenShift-kompatible Produktions-Demo). Oracle Cloud ARM bleibt Stretch-Goal.
 
+> **Aktueller Stand (15.12.2026): Live-Deployment in der Red Hat Developer Sandbox.**
+> Das Homelab ist derzeit stillgelegt, deshalb läuft die Demo aktuell in der kostenlosen
+> Red Hat Developer Sandbox (OpenShift auf AWS, 30-Tage-Trial, Namespace `dima-kirichenko-dev`):
+>
+> - **Build:** OpenShift BuildConfig aus diesem GitHub-Repo (`app/Containerfile.eap8`, nur öffentliche
+>   Red-Hat-Registries), Image in die interne Sandbox-Registry, Auto-Rollout per ImageStream-Trigger
+>   (Flux ist in der Sandbox nicht möglich — kein Cluster-Admin; GitOps läuft zu Hause auf MicroShift).
+> - **Workload:** 2 Replicas mit PodDisruptionBudget, Topology-Spread und HPA (2–5, CPU 70 %),
+>   Zero-Trust-NetworkPolicy (App-Port nur Router/eigener Namespace, Management-Port 9990 nur Monitoring),
+>   Health-Probes auf `:9990/health/ready|live`, Route mit Edge-TLS.
+> - **Anwendungssicherheit:** `/api/validate` verlangt einen API-Key (`X-API-Key`-Header, Wert aus
+>   Kubernetes Secret via Umgebungsvariable, nie im Code/Repo — siehe `ApiKeyFilter.java`);
+>   ohne Key HTTP 401, `/api/info` bleibt öffentlich.
+> - **Monitoring:** Prometheus + Grafana im selben Namespace, Scrape von `:9990/metrics`
+>   (EAP liefert leeren Content-Type → `fallback_scrape_protocol: PrometheusText0.0.4` nötig;
+>   echte Metriknamen sind `base_memory_*` / `jboss_undertow_*`), drei Alert-Regeln aus
+>   `ops/monitoring/alerts.yml`, Dashboard aus `ops/monitoring/grafana-dashboard-fachverfahren.json`.
+> - **Sandbox-Grenzen:** Pods werden nach 12 Stunden gelöscht, Trial endet nach 30 Tagen,
+>   kein eigener Cluster (Namespace auf geteiltem Cluster), keine Persistenz/Datenbank in der Demo.
+
 ---
 
 ## 1. Architekturübersicht
@@ -66,7 +86,7 @@ Es verbindet eine lokale Virtualisierungsumgebung (**Proxmox VE**: GMKtec NucBox
 |---|---|
 | **1. Bereitstellung von Fachanwendungen auf Basis von Linux-Systemen** | Reproduzierbare Bereitstellung des Jakarta-EE-Fachverfahrens `steuer-pruefdienst` auf gehärtetem Linux mittels Build-Pipeline (`.github/workflows/build-eap.yml`, Runner) plus Push immutable Tags (`sha-*` + `ci`) nach Quay und GitOps-Rollout mit Health-Gates auf beide Cluster (Flux: Staging folgt `ci`, Prod per `sha`-Pin mit Freigabe; `.github/workflows/deploy-fachverfahren.yml` ist Legacy und manuell deaktiviert). |
 | **2. Konfiguration und Einrichtung von VM-Umgebungen und Containerumgebungen** | Deklarative VM-Bereitstellung für Proxmox mittels OpenTofu (`infra/tofu/main.tf`) sowie MicroShift 4.22 auf RHEL 9.9 (Lenovo Prod + Dell-VM Staging, beide Kickstart PXE-Netinstall). k3s auf VM 244 nur noch Legacy. |
-| **3. Monitoring und Überwachung der Betriebsbereitschaft der Applikationsserver** | MicroProfile-Health-Checks (`ReadinessHealthCheck.java`, live auf `/health/ready` + Metriken auf `/metrics`), Alarmregeln (`ops/monitoring/alerts.yml`) und Grafana-Dashboard (`ops/monitoring/grafana-dashboard-fachverfahren.json`) als versionierte Vorbereitung — kein Scraper ausgerollt, das ist der nächste Schritt. |
+| **3. Monitoring und Überwachung der Betriebsbereitschaft der Applikationsserver** | MicroProfile-Health-Checks (`ReadinessHealthCheck.java`, live auf `/health/ready` + Metriken auf `/metrics`), Alarmregeln (`ops/monitoring/alerts.yml`) und Grafana-Dashboard (`ops/monitoring/grafana-dashboard-fachverfahren.json`). Seit 15.12.2026 live in der Red Hat Developer Sandbox ausgerollt: Prometheus scrapt `:9990/metrics` (Target UP), Grafana-Dashboard provisioniert. |
 | **4. Implementierung von Anwendungssicherheit auf Containerbasis, JBoss und EAP** | Automatisierte Härtung von JBoss EAP 8 per JBoss-CLI (`app/hardening/harden-standalone.cli`, u. a. Deployment-Scanner aus), Non-Root-Container mit dedizierter ServiceAccount (UID 10001, SCC `nonroot-v2` auf MicroShift), Entzug aller Linux-Capabilities (`k8s/deployment.yaml`, `k8s/rbac.yaml`) und strikte Netzwerksegmentierung (`k8s/networkpolicy.yaml`). Hinweis: Root-Dateisystem bewusst beschreibbar — EAP persistiert `standalone_xml_history` (leeres History-Volume als Kompromiss). |
 | **5. Erstellung von Konzepten zum Betrieb von Fachverfahren im Rechenzentrum** | Vollständiges Betriebskonzept in `docs/betriebskonzept.md` (SLA, Wartungsfenster, Rollback, Wiederanlauf) und Sicherheitskonzept in `docs/sicherheitskonzept.md`. |
 | **6. Mitarbeit in abteilungsübergreifenden Arbeitsgruppen** | Verbindliche Schnittstellenverträge (Health-Probes, Metriken, externe Konfiguration über ConfigMaps/Secrets) zwischen Anwendungsentwicklung, Systembetrieb und Informationssicherheit (siehe `docs/betriebskonzept.md`, Abschnitt 6). |
