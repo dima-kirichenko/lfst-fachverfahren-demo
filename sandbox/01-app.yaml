@@ -1,0 +1,264 @@
+# Red Hat Developer Sandbox: Fachanwendung steuer-pruefdienst
+# Namespace: dima-kirichenko-dev (Sandbox-Standardprojekt)
+# Anwenden: oc apply -f sandbox/01-app.yaml
+# Voraussetzung: Secret steuer-pruefdienst-api (siehe secret.example.yaml)
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: steuer-pruefdienst
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: steuer-pruefdienst
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+spec:
+  source:
+    type: Git
+    git:
+      uri: https://github.com/dima-kirichenko/lfst-fachverfahren-demo.git
+      ref: main
+    contextDir: app
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Containerfile.eap8
+  output:
+    to:
+      kind: ImageStreamTag
+      name: steuer-pruefdienst:latest
+  triggers:
+  - type: ConfigChange
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: steuer-pruefdienst-config
+data:
+  APP_TARIFF_YEAR: '2026'
+  APP_VERSION: 1.0.0
+  APP_ENV: sandbox-demo
+  MAINTENANCE_MODE: 'false'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: steuer-pruefdienst
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+    app.kubernetes.io/component: application-server
+  annotations:
+    image.openshift.io/triggers: '[{"from": {"kind": "ImageStreamTag", "name": "steuer-pruefdienst:latest"},
+      "fieldPath": "spec.template.spec.containers[?(@.name==\"eap-app\")].image"}]'
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: steuer-pruefdienst
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: steuer-pruefdienst
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: eap-app
+        image: image-registry.openshift-image-registry.svc:5000/dima-kirichenko-dev/steuer-pruefdienst:latest
+        imagePullPolicy: Always
+        ports:
+        - name: http-app
+          containerPort: 8080
+        - name: http-mgmt
+          containerPort: 9990
+        envFrom:
+        - configMapRef:
+            name: steuer-pruefdienst-config
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1024Mi
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 9990
+          initialDelaySeconds: 15
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 9990
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
+        volumeMounts:
+        - name: eap-tmp
+          mountPath: /opt/eap/standalone/tmp
+        - name: eap-log
+          mountPath: /opt/eap/standalone/log
+        - name: eap-history
+          mountPath: /opt/eap/standalone/configuration/standalone_xml_history
+        env:
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: steuer-pruefdienst-api
+              key: api-key
+      volumes:
+      - name: eap-tmp
+        emptyDir:
+          medium: Memory
+          sizeLimit: 64Mi
+      - name: eap-log
+        emptyDir:
+          sizeLimit: 128Mi
+      - name: eap-history
+        emptyDir:
+          sizeLimit: 64Mi
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: steuer-pruefdienst
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: steuer-pruefdienst
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: steuer-pruefdienst
+  ports:
+  - name: http-app
+    port: 8080
+    targetPort: http-app
+  - name: http-mgmt
+    port: 9990
+    targetPort: http-mgmt
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: steuer-pruefdienst
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+  annotations:
+    haproxy.router.openshift.io/timeout: 30s
+spec:
+  to:
+    kind: Service
+    name: steuer-pruefdienst
+    weight: 100
+  port:
+    targetPort: http-app
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: steuer-pruefdienst
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: steuer-pruefdienst
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: steuer-pruefdienst
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: steuer-pruefdienst
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: steuer-pruefdienst-zero-trust
+  labels:
+    app.kubernetes.io/name: steuer-pruefdienst
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: steuer-pruefdienst
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector: {}
+    ports:
+    - protocol: TCP
+      port: 8080
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: openshift-ingress
+    ports:
+    - protocol: TCP
+      port: 8080
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: openshift-monitoring
+    ports:
+    - protocol: TCP
+      port: 9990
+  - from:
+    - podSelector:
+        matchLabels:
+          app: prometheus
+    ports:
+    - protocol: TCP
+      port: 9990
+  egress:
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  - to:
+    - podSelector: {}
