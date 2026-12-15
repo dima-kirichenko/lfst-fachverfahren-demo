@@ -1,0 +1,276 @@
+# Red Hat Developer Sandbox: Prometheus + Grafana im selben Namespace
+# Anwenden: oc apply -f sandbox/02-monitoring.yaml
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+data:
+  prometheus.yml: "global:\n  scrape_interval: 10s\n  evaluation_interval: 10s\nrule_files:\n\
+    \  - /etc/prometheus/alerts.yml\nscrape_configs:\n  - job_name: \"wildfly-fachverfahren-steuer\"\
+    \n    metrics_path: /metrics\n    fallback_scrape_protocol: PrometheusText0.0.4\n\
+    \    static_configs:\n      - targets:\n          - \"steuer-pruefdienst.dima-kirichenko-dev.svc.cluster.local:9990\"\
+    \n        labels:\n          application: \"steuer-pruefdienst\"\n          environment:\
+    \ \"sandbox-demo\"\n"
+  alerts.yml: "groups:\n  - name: fachverfahren_steuer_betriebsbereitschaft\n    rules:\n\
+    \      - alert: FachverfahrenApplikationsserverDown\n        expr: up{job=\"wildfly-fachverfahren-steuer\"\
+    } == 0\n        for: 30s\n        labels:\n          severity: critical\n    \
+    \      service: steuer-pruefdienst\n        annotations:\n          summary: \"\
+    WildFly Applikationsserver fuer Fachverfahren Steuer nicht erreichbar\"\n    \
+    \      description: \"Die Instanz {{ $labels.instance }} antwortet seit ueber\
+    \ 30 Sekunden nicht auf dem Management-Endpunkt (:9990/metrics).\"\n\n      -\
+    \ alert: WildFlyJvmHeapUsageHigh\n        expr: (base_memory_usedHeap_bytes /\
+    \ base_memory_maxHeap_bytes) > 0.85\n        for: 2m\n        labels:\n      \
+    \    severity: warning\n          service: steuer-pruefdienst\n        annotations:\n\
+    \          summary: \"Hohe JVM-Heap-Auslastung (> 85%) auf WildFly Applikationsserver\"\
+    \n          description: \"Der JVM-Heap der Instanz {{ $labels.instance }} liegt\
+    \ seit 2 Minuten ueber 85 Prozent.\"\n\n      - alert: FachverfahrenHighErrorRate\n\
+    \        expr: rate(jboss_undertow_error_count_total[5m]) > 0.5\n        for:\
+    \ 1m\n        labels:\n          severity: critical\n          service: steuer-pruefdienst\n\
+    \        annotations:\n          summary: \"Erhoehte HTTP-5xx-Fehlerrate im Fachverfahren\
+    \ Steuer\"\n          description: \"Im Undertow-Subsystem von {{ $labels.instance\
+    \ }} treten vermehrt Serverfehler auf.\"\n"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  labels:
+    app: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: prometheus
+        image: quay.io/prometheus/prometheus:v3.1.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 9090
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        args:
+        - --config.file=/etc/prometheus/prometheus.yml
+        - --storage.tsdb.path=/tmp/prometheus
+        - --web.enable-lifecycle
+        volumeMounts:
+        - name: config
+          mountPath: /etc/prometheus
+        readinessProbe:
+          httpGet:
+            path: /-/ready
+            port: 9090
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: config
+        configMap:
+          name: prometheus-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  labels:
+    app: prometheus
+spec:
+  type: ClusterIP
+  selector:
+    app: prometheus
+  ports:
+  - name: http
+    port: 9090
+    targetPort: http
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: prometheus
+  labels:
+    app: prometheus
+spec:
+  to:
+    kind: Service
+    name: prometheus
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+data:
+  datasource.yml: "apiVersion: 1\ndatasources:\n  - name: Prometheus\n    type: prometheus\n\
+    \    access: proxy\n    url: http://prometheus:9090\n    isDefault: true\n"
+  dashboards.yml: "apiVersion: 1\nproviders:\n  - name: default\n    type: file\n\
+    \    options:\n      path: /var/lib/grafana/dashboards\n"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard
+data:
+  fachverfahren.json: "{\n  \"title\": \"LfSt Fachverfahren Steuer - Betriebsbereitschaft\
+    \ & WildFly / JBoss EAP\",\n  \"uid\": \"lfst-fachverfahren-id244\",\n  \"timezone\"\
+    : \"browser\",\n  \"schemaVersion\": 39,\n  \"version\": 1,\n  \"refresh\": \"\
+    10s\",\n  \"panels\": [\n    {\n      \"id\": 1,\n      \"title\": \"Betriebsbereitschaft\
+    \ Applikationsserver (UP / DOWN)\",\n      \"type\": \"stat\",\n      \"gridPos\"\
+    : { \"h\": 6, \"w\": 8, \"x\": 0, \"y\": 0 },\n      \"targets\": [\n        {\n\
+    \          \"expr\": \"up{job=\\\"wildfly-fachverfahren-steuer\\\"}\",\n     \
+    \     \"legendFormat\": \"{{instance}}\"\n        }\n      ]\n    },\n    {\n\
+    \      \"id\": 2,\n      \"title\": \"WildFly JVM Heap-Auslastung (%)\",\n   \
+    \   \"type\": \"gauge\",\n      \"gridPos\": { \"h\": 6, \"w\": 8, \"x\": 8, \"\
+    y\": 0 },\n      \"targets\": [\n        {\n          \"expr\": \"100 * (base_memory_usedHeap_bytes\
+    \ / base_memory_maxHeap_bytes)\",\n          \"legendFormat\": \"Heap {{instance}}\"\
+    \n        }\n      ]\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Undertow\
+    \ Aktive Sitzungen & Requests\",\n      \"type\": \"timeseries\",\n      \"gridPos\"\
+    : { \"h\": 6, \"w\": 8, \"x\": 16, \"y\": 0 },\n      \"targets\": [\n       \
+    \ {\n          \"expr\": \"rate(jboss_undertow_request_count_total[1m])\",\n \
+    \         \"legendFormat\": \"Requests/s {{instance}}\"\n        }\n      ]\n\
+    \    }\n  ]\n}\n"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  labels:
+    app: grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: grafana
+        image: docker.io/grafana/grafana:11.4.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 3000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: GF_AUTH_ANONYMOUS_ENABLED
+          value: 'true'
+        - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+          value: Viewer
+        - name: GF_PATHS_DATA
+          value: /tmp/grafana-data
+        - name: GF_PATHS_LOGS
+          value: /tmp/grafana-logs
+        - name: GF_PATHS_PLUGINS
+          value: /tmp/grafana-plugins
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: steuer-pruefdienst-api
+              key: api-key
+        volumeMounts:
+        - name: ds
+          mountPath: /etc/grafana/provisioning/datasources
+        - name: dbprov
+          mountPath: /etc/grafana/provisioning/dashboards
+        - name: dash
+          mountPath: /var/lib/grafana/dashboards
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: ds
+        configMap:
+          name: grafana-provisioning
+          items:
+          - key: datasource.yml
+            path: datasource.yml
+      - name: dbprov
+        configMap:
+          name: grafana-provisioning
+          items:
+          - key: dashboards.yml
+            path: dashboards.yml
+      - name: dash
+        configMap:
+          name: grafana-dashboard
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  labels:
+    app: grafana
+spec:
+  type: ClusterIP
+  selector:
+    app: grafana
+  ports:
+  - name: http
+    port: 3000
+    targetPort: http
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: grafana
+  labels:
+    app: grafana
+spec:
+  to:
+    kind: Service
+    name: grafana
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
